@@ -17,15 +17,24 @@ let navigator = null;
 export function setNavigator(fn) { navigator = fn; }
 
 /**
- * Navigate to a section. `data` travels in history.state (the URL never carries it),
- * e.g. { entry: '2026-06-03' } opens that patch log entry.
+ * Navigate to a section. Only the reader date is public, navigation context stays in history.state.
  */
 export function go(section, options = {}) {
   navigator?.(section, options);
 }
 
+export function sectionUrl(section, search = '', entry = null) {
+  const params = new URLSearchParams(search);
+  if (section === 'patchlog') {
+    params.delete('date');
+    if (entry) params.set('date', entry);
+  }
+  const query = params.toString();
+  return pathForSection(section) + (query ? '?' + query : '');
+}
+
 export function writeHistory(section, { replace = false, data = null } = {}) {
-  const target = pathForSection(section) + location.search;
+  const target = sectionUrl(section, location.search, data?.entry);
   const historyState = { section, ...(data || {}) };
   if (replace) history.replaceState(historyState, '', target);
   else history.pushState(historyState, '', target);

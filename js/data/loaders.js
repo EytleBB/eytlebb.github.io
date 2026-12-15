@@ -7,7 +7,12 @@ const LOG_INDEX = './logs/index.json';
 
 let galleryCache = null;
 let logDatesCache = null;
+let logIndexRequest = 0;
 const logTextCache = new Map();
+const pendingTexts = new Map();
+
+export function cachedLogDates() { return logDatesCache; }
+export function cachedLogText(date) { return logTextCache.get(date); }
 
 /** Map raw gallery + preview manifests to display items (pure). */
 export function mapGalleryItems(files, manifest) {
@@ -52,28 +57,57 @@ export async function loadGallery() {
 /** Resolves to newest-first dates, or null on failure (the previous list is kept by callers). */
 export async function loadLogDates({ refresh = false } = {}) {
   if (logDatesCache && !refresh) return logDatesCache;
+  const request = ++logIndexRequest;
   try {
     const response = await fetch(LOG_INDEX, { cache: 'no-store' });
     if (!response.ok) throw new Error(`log index ${response.status}`);
-    logDatesCache = getLogDates(await response.json());
+    const raw = await response.json();
+    if (!Array.isArray(raw)) return null;
+    if (request === logIndexRequest) logDatesCache = getLogDates(raw);
     return logDatesCache;
   } catch {
     return null;
   }
 }
 
-/** Resolves to the entry body, or null on failure. Successful bodies are cached. */
-export async function loadLogText(date, { signal } = {}) {
-  if (logTextCache.has(date)) return logTextCache.get(date);
+async function fetchLogText(date, signal) {
   try {
     const response = await fetch(`./logs/${date}.txt`, { cache: 'no-store', signal });
     if (!response.ok) throw new Error(`log ${response.status}`);
     const text = normalizeLogBody(await response.text());
-    logTextCache.set(date, text);
+    if (!signal.aborted) logTextCache.set(date, text);
     return text;
   } catch (error) {
     if (error?.name === 'AbortError') throw error;
     return null;
+  }
+}
+
+/** The timeline and reader can request one date concurrently. Only abort when both leave. */
+export async function loadLogText(date, { signal } = {}) {
+  if (logTextCache.has(date)) return logTextCache.get(date);
+  signal?.throwIfAborted();
+  let task = pendingTexts.get(date);
+  if (!task) {
+    const controller = new AbortController();
+    task = { controller, consumers: 0, result: fetchLogText(date, controller.signal) };
+    pendingTexts.set(date, task);
+  }
+  task.consumers++;
+  const cancel = () => {
+    if (--task.consumers === 0) {
+      pendingTexts.delete(date);
+      task.controller.abort();
+    }
+  };
+  signal?.addEventListener('abort', cancel, { once: true });
+  try {
+    const text = await task.result;
+    signal?.throwIfAborted();
+    return text;
+  } finally {
+    signal?.removeEventListener('abort', cancel);
+    if (pendingTexts.get(date) === task) pendingTexts.delete(date);
   }
 }
 

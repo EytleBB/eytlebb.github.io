@@ -1,306 +1,322 @@
-/* Patch Log view (/patchlog): original hierarchical archive (All years -> Months -> Calendar)
-   plus modal PatchFont reader overlay (with direct entry launch support from Home). */
-import { loadLogDates } from '../data/loaders.js';
-import { buildPatchlogIndex, formatDate, formatDot, getLogDates } from '../lib/patchlog-index.js';
-import { renderBanner } from '../components/banner.js';
+/* Continuous archive with lazy, independently retryable text and shareable focused reading. */
+import { cachedLogDates, cachedLogText, loadLogDates, loadLogText } from '../data/loaders.js';
+import { buildPatchlogIndex, formatDot } from '../lib/patchlog-index.js';
+import { archiveMarkup, entryCount, weekday, wireArchive } from '../components/patchlog-archive.js';
+import { flight } from '../components/patchlog-flight.js';
 import { openReader } from '../components/reader.js';
-import { state } from '../core/state.js';
+import { sectionUrl, writeHistory } from '../core/router.js';
+import { on } from '../core/state.js';
 import { t, tr } from '../core/i18n.js';
-import { escapeHtml, icon } from '../core/dom.js';
-import { observeReveals } from '../motion/reveal.js';
+import { escapeHtml, icon, motionAllowed } from '../core/dom.js';
 
-const MONTHS = Object.freeze({
-  zh: ['一月', '二月', '三月', '四月', '五月', '六月', '七月', '八月', '九月', '十月', '十一月', '十二月'],
-  en: ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'],
-  ko: ['1월', '2월', '3월', '4월', '5월', '6월', '7월', '8월', '9월', '10월', '11월', '12월'],
-});
-
-const DAYS = Object.freeze({
-  zh: ['一', '二', '三', '四', '五', '六', '日'],
-  en: ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'],
-  ko: ['월', '화', '수', '목', '금', '토', '일'],
-});
-
-let cachedDates = [];
-let lastSelection = { year: null, month: null };
-let lastReadLog = null;
-
-function patchlogCount(count) {
-  if (state.lang === 'zh') return `${count} 篇`;
-  if (state.lang === 'ko') return `${count}개`;
-  return `${count} ${count === 1 ? 'entry' : 'entries'}`;
+function banner(dates) {
+  const title = tr('nav.patchlog');
+  return `<header class="page-banner pl-banner">
+    <div class="container">
+      <div class="pl-title">
+        <h1>${escapeHtml(title)}</h1>
+        ${title === 'Patch Log' ? '' : '<em lang="en" aria-hidden="true">Patch Log</em>'}
+      </div>
+      <div class="pl-range">${dates.length ? `
+        <span>${escapeHtml(entryCount(dates.length))}</span>
+        <time>${formatDot(dates.at(-1))}</time>${dates.length > 1 ? `<i></i><time>${formatDot(dates[0])}</time>` : ''}` : ''}</div>
+      ${flight}
+    </div>
+  </header>`;
 }
 
-function monthLabel(year, month, includeYear = false) {
-  const names = MONTHS[state.lang] || MONTHS.en;
-  const label = names[month] || '';
-  if (state.lang === 'zh') return includeYear ? `${year}年 ${label}` : label;
-  if (state.lang === 'ko') return includeYear ? `${year}년 ${label}` : label;
-  return includeYear ? `${label} ${year}` : label;
+function entryMarkup(date) {
+  const open = t('专注阅读', 'Focus reading', '집중해서 읽기');
+  return `<article class="pl-item" data-date="${date}">
+    <h2><a class="pl-heading" href="${sectionUrl('patchlog', '', date)}" data-open-log="${date}" title="${open}">
+      <span class="pl-light" aria-hidden="true"></span>
+      <time datetime="${date}">${formatDot(date)}</time>
+      <span class="pl-weekday">${escapeHtml(weekday(date))}</span>
+      <span class="pl-focus"><span>${open}</span>${icon('expand')}</span>
+    </a></h2>
+    <div class="pl-copy" id="entry-${date}" aria-busy="true"></div>
+    <button class="pl-more" type="button" aria-controls="entry-${date}" aria-expanded="false" hidden>
+      <span>${t('展开全文', 'Read more', '펼치기')}</span><span>${t('收起', 'Show less', '접기')}</span>${icon('chevron-down')}
+    </button>
+  </article>`;
 }
 
-function renderBreadcrumb() {
-  const { year, month } = lastSelection;
-  const allYears = escapeHtml(t('全部年份', 'All years', '전체 연도'));
-  let html = year === null
-    ? `<span class="patch-crumb-current">${allYears}</span>`
-    : `<button class="patch-crumb" type="button" data-log-years>${allYears}</button>`;
+function bindTimeline(stage, dates, months, expanded) {
+  const controller = new AbortController();
+  const { signal } = controller;
+  const items = [...stage.querySelectorAll('.pl-item')];
+  const byDate = new Map(items.map(node => [node.dataset.date, node]));
+  const archive = stage.querySelector('.pl-archive');
+  const track = stage.querySelector('.pl-timeline');
+  const spark = track.querySelector('.pl-spark');
+  const highlight = wireArchive(archive, months, jump);
+  let current;
+  let frame = 0;
+  let pin = null;
+  let pinnedY;
+  const toMeasure = new Set();
 
-  if (year !== null && month === null) {
-    html += `<span class="patch-crumb-sep" aria-hidden="true">›</span><span class="patch-crumb-current">${year}</span>`;
-  } else if (month !== null) {
-    html += `<span class="patch-crumb-sep" aria-hidden="true">›</span><button class="patch-crumb" type="button" data-log-year-crumb>${year}</button>`
-      + `<span class="patch-crumb-sep" aria-hidden="true">›</span><span class="patch-crumb-current">${escapeHtml(monthLabel(year, month))}</span>`;
+  // Loading a long entry above the destination changes its offset. Keep the requested
+  // date aligned while those rows settle, until the user takes over scrolling.
+  function align() {
+    if (!pin) return;
+    pin.scrollIntoView({ block: 'start', behavior: 'instant' });
+    pinnedY = window.scrollY;
   }
-  return `<nav class="patch-breadcrumb" aria-label="${escapeHtml(t('日志层级', 'Log hierarchy', '로그 계층'))}">${html}</nav>`;
-}
 
-function buildMonthCalendar(year, month, todayStr, logDates) {
-  const firstOffset = (new Date(year, month, 1).getDay() + 6) % 7;
-  const daysInMonth = new Date(year, month + 1, 0).getDate();
-  const nowTime = new Date();
-  nowTime.setHours(0, 0, 0, 0);
-
-  const heads = (DAYS[state.lang] || DAYS.en)
-    .map(head => `<div class="cal-head">${head}</div>`)
-    .join('');
-
-  let cells = '';
-  for (let i = 0; i < firstOffset; i++) cells += '<div class="cal-day cal-blank"></div>';
-  for (let d = 1; d <= daysInMonth; d++) {
-    const ds = `${year}-${String(month + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
-    const hasLog = logDates.has(ds);
-    const isToday = ds === todayStr;
-    const future = new Date(year, month, d) > nowTime;
-    let cls = 'cal-day';
-    if (hasLog) cls += ' cal-day-entry';
-    if (ds === lastReadLog) cls += ' cal-day-active';
-    if (isToday) cls += ' cal-day-today';
-    if (future) cls += ' cal-day-future';
-    cells += hasLog
-      ? `<button class="${cls}" type="button" data-date="${ds}" aria-label="${ds}"${isToday ? ' aria-current="date"' : ''}>${d}</button>`
-      : `<div class="${cls}">${d}</div>`;
+  function jump(date, animate = true) {
+    const item = byDate.get(date);
+    if (!item) return;
+    pin = item;
+    item.querySelector('a').focus({ preventScroll: true });
+    align();
+    schedule();
+    if (animate && motionAllowed()) {
+      track.animate([{ opacity: .35 }, { opacity: 1 }],
+        { duration: 320, easing: 'cubic-bezier(.22,1,.36,1)' });
+    }
   }
-  return `<div class="cal-month"><div class="cal-grid">${heads}${cells}</div></div>`;
+
+  function sync() {
+    frame = 0;
+    if (toMeasure.size) {
+      for (const body of toMeasure) if (body !== track) fit(body);
+      toMeasure.clear();
+      align();
+    }
+    // Find the last date to pass the reading line without measuring the full archive on scroll.
+    const edge = document.querySelector('.site-header').offsetHeight + Math.min(160, innerHeight * .22);
+    let first = 0;
+    let last = items.length;
+    while (first + 1 < last) {
+      const mid = (first + last) >> 1;
+      if (items[mid].getBoundingClientRect().top <= edge) first = mid;
+      else last = mid;
+    }
+    const bottom = window.scrollY + innerHeight >= document.documentElement.scrollHeight - 1;
+    if (pin && window.scrollY !== pinnedY) pin = null;
+    const visible = pin || (bottom && window.scrollY > 0 ? items.at(-1) : items[first]);
+    const dot = visible.querySelector('.pl-light').getBoundingClientRect();
+    const y = dot.top + dot.height / 2 - track.getBoundingClientRect().top;
+    spark.style.transform = `translateY(${y}px)`;
+    if (current === visible) return;
+    spark.classList.toggle('is-moving', Boolean(current && !pin && motionAllowed()));
+    current?.classList.remove('is-current');
+    current = visible;
+    current.classList.add('is-current');
+    highlight(current.dataset.date);
+  }
+
+  function schedule() {
+    if (!frame) frame = requestAnimationFrame(sync);
+  }
+
+  function fit(body) {
+    const button = body.nextElementSibling;
+    if (expanded.has(body.parentElement.dataset.date)) {
+      button.hidden = false;
+      return;
+    }
+    const line = parseFloat(getComputedStyle(body).lineHeight);
+    const fits = body.scrollHeight <= 6 * line + 1;
+    button.hidden = fits;
+
+    // Prefer a real paragraph or verse break in the preview. Measure wrapping
+    // in the current font so short, heavily line-broken poems still fold.
+    let cut = 0;
+    if (!fits && body.firstChild) {
+      const range = document.createRange();
+      const top = body.getBoundingClientRect().top;
+      for (const match of body.textContent.matchAll(/\S[ \t]*\r?\n/g)) {
+        range.setStart(body.firstChild, match.index);
+        range.setEnd(body.firstChild, match.index + 1);
+        const row = Math.floor((range.getBoundingClientRect().top - top) / line) + 1;
+        if (row > 6) break;
+        if (row >= 3) cut = row;
+      }
+    }
+    body.classList.toggle('is-clipped', !fits && !cut);
+    body.style.maxHeight = cut ? `${cut}lh` : '';
+  }
+
+  const resize = new ResizeObserver(entries => {
+    // Do not change observed heights within a ResizeObserver delivery.
+    for (const { target } of entries) toMeasure.add(target);
+    schedule();
+  });
+  resize.observe(track);
+
+  async function fill(item) {
+    const { date } = item.dataset;
+    const body = item.querySelector('.pl-copy');
+    const more = body.nextElementSibling;
+    body.setAttribute('aria-busy', 'true');
+    body.textContent = '';
+    let text = cachedLogText(date);
+    if (text === undefined) {
+      try { text = await loadLogText(date, { signal }); }
+      catch (error) { if (signal.aborted) return; throw error; }
+    }
+    if (signal.aborted) return;
+    body.setAttribute('aria-busy', 'false');
+    if (text === null) {
+      body.innerHTML = `<button class="patch-action" type="button" data-retry-text>${icon('retry')}${t('重新加载正文', 'Reload entry', '본문 다시 불러오기')}</button>`;
+      return;
+    }
+    body.textContent = text || t('这篇日志没有正文', 'This entry is empty', '본문이 없습니다');
+    more.setAttribute('aria-expanded', String(expanded.has(date)));
+    resize.observe(body);
+  }
+
+  const stopReaderSync = on('logRead', date => {
+    const item = byDate.get(date);
+    if (item?.querySelector('[data-retry-text]')) fill(item);
+  });
+
+  const lazy = typeof IntersectionObserver !== 'undefined' ? new IntersectionObserver(entries => {
+    for (const entry of entries) {
+      if (!entry.isIntersecting) continue;
+      lazy.unobserve(entry.target);
+      fill(entry.target);
+    }
+  }, { rootMargin: '850px 0px' }) : null;
+  for (const item of items) {
+    if (!lazy || cachedLogText(item.dataset.date) !== undefined) fill(item);
+    else lazy.observe(item);
+  }
+
+  track.addEventListener('click', event => {
+    const item = event.target.closest('.pl-item');
+    if (!item) return;
+    const { date } = item.dataset;
+    if (event.target.closest('[data-retry-text]')) {
+      item.querySelector('a').focus({ preventScroll: true });
+      fill(item);
+      return;
+    }
+    const more = event.target.closest('.pl-more');
+    if (more) {
+      const opening = !expanded.has(date);
+      if (opening) expanded.add(date);
+      else expanded.delete(date);
+      more.setAttribute('aria-expanded', String(opening));
+      if (opening) more.previousElementSibling.style.maxHeight = '';
+      if (!opening && item.getBoundingClientRect().top < 0) jump(date, false);
+      return;
+    }
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
+    if (!event.target.closest('a') && !window.getSelection()?.isCollapsed) return;
+    event.preventDefault();
+    item.querySelector('a').focus({ preventScroll: true });
+    openReader(date, { allDates: dates });
+  }, { signal });
+
+  window.addEventListener('scroll', schedule, { passive: true, signal });
+  window.addEventListener('resize', schedule, { signal });
+  sync();
+  return {
+    jump,
+    destroy() {
+      stopReaderSync();
+      controller.abort();
+      lazy?.disconnect();
+      resize.disconnect();
+      cancelAnimationFrame(frame);
+    },
+  };
 }
 
 export function renderPatchlog(stage, navData = null) {
-  const myEpoch = state.renderEpoch;
-  let loadError = false;
+  let dates = cachedLogDates() || [];
+  let pending = navData?.entry;
+  let timeline;
   let destroyed = false;
-  let stopReveals = null;
-  let pendingEntry = navData?.entry || null;
+  let loading = true;
+  let error = false;
+  let missing = false;
+  const expanded = new Set();
 
-  if (pendingEntry && /^\d{4}-\d{2}-\d{2}$/.test(pendingEntry)) {
-    const [y, m] = pendingEntry.split('-').map(Number);
-    lastSelection = { year: y, month: m - 1 };
-    lastReadLog = pendingEntry;
+  function status() {
+    const note = stage.querySelector('.pl-status');
+    let message = '';
+    if (error) {
+      message = dates.length
+        ? t('暂时无法更新，已显示上次的日志。', 'Refresh failed. Showing cached entries.', '새로고침에 실패해 이전 목록을 표시합니다.')
+        : t('日志列表加载失败', 'Could not load the log list', '로그 목록을 불러오지 못했습니다');
+    } else if (missing) message = t('没有找到这一天的日志。', 'No entry for that date.', '해당 날짜에 로그가 없습니다.');
+    else if (!dates.length) message = loading
+      ? t('加载中…', 'Loading…', '로딩 중…')
+      : t('暂无日志', 'No entries yet', '아직 로그가 없습니다');
+    note.hidden = !message;
+    note.innerHTML = escapeHtml(message) + (error ? `<button class="patch-action" type="button">${t('重试', 'Retry', '다시 시도')}</button>` : '');
+    if (error) note.querySelector('button').onclick = refresh;
   }
 
-  function alive() {
-    return !destroyed && myEpoch === state.renderEpoch;
-  }
-
-  function launchReader(dateStr) {
-    const opener = document.activeElement;
-    openReader(dateStr, {
-      allDates: cachedDates,
-      onClose({ restoreFocus, readDate }) {
-        if (readDate) lastReadLog = readDate;
-        if (!alive() || !restoreFocus || !readDate) return null;
-        if (stage.querySelector('.patch-calendar-card')) {
-          const [y, m] = readDate.split('-').map(Number);
-          lastSelection = { year: y, month: m - 1 };
-          drawLevel();
-          return opener?.matches?.('.cal-day-entry')
-            ? stage.querySelector(`[data-date="${readDate}"]`)
-            : stage.querySelector('[data-log-latest]');
-        }
-        return null;
-      },
-    });
-  }
-
-  function drawLevel({ loading = false, focusSelector = null, animate = false } = {}) {
-    if (!alive()) return;
-    stopReveals?.();
-
-    const dates = getLogDates(cachedDates);
-    const index = buildPatchlogIndex(dates);
-    const selectedYear = index.find(item => item.year === lastSelection.year);
-    if (lastSelection.year !== null && !selectedYear) {
-      lastSelection = { year: null, month: null };
-    } else if (selectedYear && lastSelection.month !== null
-        && !selectedYear.months.some(item => item.month === lastSelection.month)) {
-      lastSelection.month = null;
-    }
-
-    const totalCount = index.reduce((sum, item) => sum + item.count, 0);
-    const latest = dates[0];
-    const months = index.flatMap(item => item.months.map(m => ({ year: item.year, month: m.month })));
-
-    let title = tr('nav.patchlog');
-    let content = '';
-
-    if (loading) {
-      content = `<p class="patch-status" role="status">${escapeHtml(t('加载中…', 'Loading…', '로딩 중…'))}</p>`;
-    } else if (!index.length && loadError) {
-      content = `
-        <div class="patch-status" role="status">
-          <p>${escapeHtml(t('日志列表加载失败', 'Could not load the log list', '로그 목록을 불러오지 못했습니다'))}</p>
-          <button class="patch-action" type="button" data-log-retry>${escapeHtml(t('重试', 'Retry', '다시 시도'))}</button>
-        </div>`;
-    } else if (!index.length) {
-      content = `<p class="placeholder-text">${escapeHtml(t('暂无日志', 'No entries yet', '아직 로그가 없습니다'))}</p>`;
-    } else if (lastSelection.year === null) {
-      content = `
-        <div class="patch-level-title">
-          <span>${escapeHtml(t('年份', 'Years', '연도'))}</span>
-          <span>${escapeHtml(patchlogCount(totalCount))}</span>
-        </div>
-        <div class="patch-index-grid">
-          ${index.map(item => `
-            <button class="patch-index-card" type="button" data-log-year="${item.year}">
-              <span class="patch-index-copy">
-                <span class="patch-index-main">${item.year}</span>
-                <span class="patch-index-meta">${escapeHtml(patchlogCount(item.count))}</span>
-              </span>
-              <span class="patch-index-arrow">${icon('chevron-right')}</span>
-            </button>`).join('')}
-        </div>`;
-    } else if (lastSelection.month === null) {
-      title = `${selectedYear.year}`;
-      content = `
-        <div class="patch-level-title">
-          <span>${escapeHtml(t('月份', 'Months', '월'))}</span>
-          <span>${escapeHtml(patchlogCount(selectedYear.count))}</span>
-        </div>
-        <div class="patch-index-grid">
-          ${selectedYear.months.map(item => `
-            <button class="patch-index-card" type="button" data-log-month="${item.month}">
-              <span class="patch-index-copy">
-                <span class="patch-index-main">${escapeHtml(monthLabel(selectedYear.year, item.month))}</span>
-                <span class="patch-index-meta">${escapeHtml(patchlogCount(item.dates.length))}</span>
-              </span>
-              <span class="patch-index-arrow">${icon('chevron-right')}</span>
-            </button>`).join('')}
-        </div>`;
-    } else {
-      const selectedMonth = selectedYear.months.find(item => item.month === lastSelection.month);
-      const monthIndex = months.findIndex(item => item.year === selectedYear.year && item.month === selectedMonth.month);
-      const stepButton = (offset, symbol) => {
-        const target = months[monthIndex + offset];
-        const label = target
-          ? t(`查看 ${monthLabel(target.year, target.month, true)}`, `View ${monthLabel(target.year, target.month, true)}`, `${monthLabel(target.year, target.month, true)} 보기`)
-          : offset > 0 ? t('没有更早的月份', 'No earlier month', '이전 달 없음') : t('没有更新的月份', 'No later month', '다음 달 없음');
-        return `<button class="patch-month-step" type="button" data-log-step="${offset}" ${target ? '' : 'disabled'} aria-label="${escapeHtml(label)}" title="${escapeHtml(label)}"><span aria-hidden="true">${symbol}</span></button>`;
-      };
-      title = monthLabel(selectedYear.year, selectedMonth.month, true);
-      content = `
-        <section class="patch-calendar-card" aria-label="${escapeHtml(t('月历', 'Monthly calendar', '월간 달력'))}">
-          <div class="patch-calendar-bar">
-            ${stepButton(1, '←')}
-            <span class="patch-calendar-legend"><i aria-hidden="true"></i>${escapeHtml(patchlogCount(selectedMonth.dates.length))}</span>
-            ${stepButton(-1, '→')}
-          </div>
-          <div class="cal-wrap">
-            ${buildMonthCalendar(selectedYear.year, selectedMonth.month, formatDate(new Date()), new Set(selectedMonth.dates))}
-          </div>
-        </section>`;
-    }
-
-    stage.innerHTML = `
-      ${renderBanner({
-        title,
-        subtitle: t('按年份、月份和日期查看日志。', 'Browse logs by year, month and date.', '연도, 월, 날짜별로 일지를 볼 수 있습니다.'),
-      })}
-      <div class="page-body patchlog-body">
+  function draw() {
+    timeline?.destroy();
+    const months = buildPatchlogIndex(dates).flatMap(({ year, months }) => months.map(m => ({ year, ...m })));
+    stage.innerHTML = `${banner(dates)}
+      <div class="page-body pl-body">
         <div class="container">
-          <div class="patchlog-surface${lastSelection.month !== null ? ' patchlog-surface-calendar' : ''}"${animate ? ' data-reveal' : ''}>
-            <div class="patch-toolbar">
-              ${renderBreadcrumb()}
-              ${latest && !loading ? `<button class="patch-latest" type="button" data-log-latest>${escapeHtml(t('最新日志', 'Latest entry', '최신 로그'))} <time datetime="${latest}">${formatDot(latest)}</time><span aria-hidden="true">↗</span></button>` : ''}
-            </div>
-            ${loadError && index.length && !loading ? `<div class="patch-load-warning" role="status">${escapeHtml(t('更新失败，当前显示上次加载的列表。', 'Refresh failed. Showing the last loaded list.', '새로고침에 실패하여 이전 목록을 표시합니다.'))} <button class="patch-action" type="button" data-log-retry>${escapeHtml(t('重试', 'Retry', '다시 시도'))}</button></div>` : ''}
-            <div class="patch-level">${content}</div>
-          </div>
+          <div class="pl-status" role="status" hidden></div>
+          ${dates.length ? `<div class="pl-layout">
+            ${archiveMarkup(months)}
+            <div class="pl-timeline"><span class="pl-spark" aria-hidden="true"></span>${dates.map(entryMarkup).join('')}</div>
+          </div>` : ''}
         </div>
       </div>`;
-
-    stage.querySelector('[data-log-years]')?.addEventListener('click', () => {
-      const y = lastSelection.year;
-      lastSelection = { year: null, month: null };
-      drawLevel({ focusSelector: `[data-log-year="${y}"]` });
-    });
-    stage.querySelector('[data-log-year-crumb]')?.addEventListener('click', () => {
-      const m = lastSelection.month;
-      lastSelection.month = null;
-      drawLevel({ focusSelector: `[data-log-month="${m}"]` });
-    });
-    stage.querySelectorAll('[data-log-year]').forEach(btn => {
-      btn.addEventListener('click', () => {
-        lastSelection = { year: Number(btn.dataset.logYear), month: null };
-        drawLevel({ focusSelector: '[data-banner-title]' });
-      });
-    });
-    stage.querySelectorAll('[data-log-month]').forEach(btn => {
-      btn.addEventListener('click', () => {
-        lastSelection.month = Number(btn.dataset.logMonth);
-        drawLevel({ focusSelector: '[data-banner-title]' });
-      });
-    });
-    stage.querySelectorAll('[data-log-step]').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const cur = months.findIndex(item => item.year === lastSelection.year && item.month === lastSelection.month);
-        const target = months[cur + Number(btn.dataset.logStep)];
-        if (!target) return;
-        lastSelection = { ...target };
-        drawLevel({ focusSelector: `[data-log-step="${btn.dataset.logStep}"]:not(:disabled)` });
-      });
-    });
-    stage.querySelector('[data-log-latest]')?.addEventListener('click', () => launchReader(latest));
-    stage.querySelector('[data-log-retry]')?.addEventListener('click', () => loadAndDraw());
-    stage.querySelectorAll('.cal-day-entry').forEach(btn => {
-      btn.addEventListener('click', () => launchReader(btn.dataset.date));
-    });
-
-    stopReveals = animate ? observeReveals(stage) : null;
-    if (focusSelector) {
-      const target = stage.querySelector(focusSelector) || stage.querySelector('[data-banner-title]');
-      if (target?.matches?.('[data-banner-title]')) target.tabIndex = -1;
-      target?.focus?.({ preventScroll: true });
-      if (target?.matches?.('[data-banner-title]')) window.scrollTo({ top: 0, behavior: 'instant' });
-      else target?.scrollIntoView?.({ block: 'nearest', behavior: 'instant' });
-    }
+    status();
+    timeline = dates.length ? bindTimeline(stage, dates, months, expanded) : null;
   }
 
-  async function loadAndDraw() {
-    if (!cachedDates.length) drawLevel({ loading: true, animate: true });
-    const dates = await loadLogDates({ refresh: true });
-    if (!alive()) return;
-    if (dates) {
-      cachedDates = dates;
-      loadError = false;
-    } else {
-      loadError = true;
+  function restoreEntry() {
+    if (pending == null) return;
+    if (dates.includes(pending)) {
+      timeline.jump(dates.includes(navData.logReturn) ? navData.logReturn : pending, false);
+      openReader(pending, { allDates: dates, restore: true });
+    } else if (loading || error) return;
+    else {
+      missing = true;
+      writeHistory('patchlog', { replace: true });
+      status();
     }
-    drawLevel({ animate: true });
-    if (pendingEntry && cachedDates.includes(pendingEntry)) {
-      const target = pendingEntry;
-      pendingEntry = null;
-      launchReader(target);
-    } else {
-      pendingEntry = null;
-    }
+    pending = null;
   }
 
-  loadAndDraw();
+  async function refresh() {
+    loading = true;
+    error = false;
+    status();
+    const next = await loadLogDates({ refresh: true });
+    if (destroyed) return;
+    loading = false;
+    error = next === null;
+    if (next && (next.length !== dates.length || next.some((date, i) => dates[i] !== date))) {
+      dates = next;
+      draw();
+    } else status();
+    restoreEntry();
+  }
 
+  draw();
+  restoreEntry();
+  refresh();
   return {
-    updateLang() { drawLevel({ animate: false }); },
+    updateLang: draw,
+    restoreOrigin(date) {
+      // After a reload the browser may restore an old pixel offset on a newly measured list.
+      requestAnimationFrame(() => {
+        if (destroyed || !dates.includes(date)) return;
+        const origin = stage.querySelector(`[data-open-log="${date}"]`);
+        const bounds = origin.getBoundingClientRect();
+        const top = document.querySelector('.site-header').offsetHeight + stage.querySelector('.pl-compact').offsetHeight;
+        if (bounds.top < top || bounds.bottom > innerHeight) timeline.jump(date, false);
+        else origin.focus({ preventScroll: true });
+      });
+    },
     destroy() {
       destroyed = true;
-      stopReveals?.();
+      timeline?.destroy();
     },
   };
 }

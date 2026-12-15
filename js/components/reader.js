@@ -1,18 +1,28 @@
-/* Modal Patch Log reader (.reader inside #overlay-root), matching the original calendar reader flow. */
+/* One history entry per reading session, even when paging across months. */
 import { mountOverlay } from './overlay.js';
 import { getLogDates, formatDot } from '../lib/patchlog-index.js';
 import { loadLogText } from '../data/loaders.js';
-import { escapeHtml } from '../core/dom.js';
+import { escapeHtml, icon, motionAllowed } from '../core/dom.js';
+import { emit, state } from '../core/state.js';
+import { sectionUrl, writeHistory } from '../core/router.js';
 import { t } from '../core/i18n.js';
 
-export async function openReader(dateStr, { allDates = [], onClose = null } = {}) {
+export async function openReader(dateStr, { allDates = [], restore = false } = {}) {
   const dates = getLogDates(allDates);
   if (!dates.includes(dateStr)) return;
 
   let controller = null;
   let requestId = 0;
   let closed = false;
-  let readDate = null;
+  let copyTimer;
+  let progressObserver;
+  const readerFrom = restore ? history.state?.readerFrom : state.section;
+  const logReturn = restore ? history.state?.logReturn : dateStr;
+  if (!restore) {
+    history.replaceState({ ...history.state, logReturn: dateStr }, '', location.href);
+    writeHistory('patchlog', { data: { entry: dateStr, readerFrom, logReturn } });
+  }
+  const copyLabel = t('复制链接', 'Copy link', '링크 복사');
 
   mountOverlay({
     inner: `
@@ -20,7 +30,10 @@ export async function openReader(dateStr, { allDates = [], onClose = null } = {}
         <header class="r-header">
           <time class="r-date" id="r-date" datetime="${escapeHtml(dateStr)}" aria-live="polite">${escapeHtml(formatDot(dateStr))}</time>
           <span class="r-position" id="r-position" aria-label="${escapeHtml(t('篇数位置', 'Entry position', '글 순서'))}"></span>
+          <button class="r-copy" type="button" title="${copyLabel}" aria-label="${copyLabel}">${icon('link')}</button>
+          <span class="r-progress" aria-hidden="true"></span>
         </header>
+        <div class="r-share" role="status" hidden></div>
         <div class="r-scroll" tabindex="0" role="region" aria-label="${escapeHtml(t('日志正文', 'Log content', '로그 본문'))}">
           <div class="r-status" id="r-status" role="status"></div>
           <div class="r-body" id="r-body"></div>
@@ -33,10 +46,24 @@ export async function openReader(dateStr, { allDates = [], onClose = null } = {}
       </div>`,
     extraClass: 'reader-ov',
     label: `${t('日志', 'Patch Log', '패치 로그')} · ${formatDot(dateStr)}`,
+    onKey(event) {
+      if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.target.matches('input')) return;
+      if (!['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
+      event.preventDefault();
+      (event.key === 'ArrowLeft' ? olderBtn : newerBtn).click();
+      return true;
+    },
     onClose(restoreFocus) {
       closed = true;
       controller?.abort();
-      return onClose?.({ restoreFocus, readDate });
+      clearTimeout(copyTimer);
+      progressObserver?.disconnect();
+      if (!restoreFocus || !history.state?.entry) return;
+      if (readerFrom) history.back();
+      else {
+        writeHistory('patchlog', { replace: true });
+        return document.querySelector(`[data-open-log="${dateStr}"]`);
+      }
     },
   });
 
@@ -51,6 +78,60 @@ export async function openReader(dateStr, { allDates = [], onClose = null } = {}
   const newerBtn = document.getElementById('r-newer');
   if (!overlay || !body || !scroll || !dateEl || !posEl || !statusEl || !retryBtn || !olderBtn || !newerBtn) return;
 
+  const closeBtn = overlay.querySelector('#ov-close');
+  const copy = overlay.querySelector('.r-copy');
+  const share = overlay.querySelector('.r-share');
+  overlay.querySelector('.r-header').append(closeBtn);
+  closeBtn.setAttribute('aria-label', closeBtn.textContent.trim());
+  closeBtn.focus({ preventScroll: true });
+
+  copy.addEventListener('click', async () => {
+    const id = requestId;
+    const url = new URL(sectionUrl('patchlog', '', dateEl.dateTime), location.origin).href;
+    clearTimeout(copyTimer);
+    try {
+      await navigator.clipboard.writeText(url);
+      if (closed || id !== requestId) return;
+      share.textContent = t('已复制链接', 'Link copied', '링크를 복사했습니다');
+      share.hidden = false;
+      copyTimer = setTimeout(() => { share.hidden = true; }, 1800);
+    } catch {
+      if (closed || id !== requestId) return;
+      const input = document.createElement('input');
+      input.readOnly = true;
+      input.value = url;
+      input.setAttribute('aria-label', copyLabel);
+      share.replaceChildren(input);
+      share.hidden = false;
+      input.select();
+    }
+  });
+
+  const progress = overlay.querySelector('.r-progress');
+  function updateProgress() {
+    const distance = scroll.scrollHeight - scroll.clientHeight;
+    const fraction = distance > 1 ? Math.min(1, Math.max(0, scroll.scrollTop / distance)) : 0;
+    progress.style.transform = `scaleX(${fraction})`;
+  }
+  progressObserver = new ResizeObserver(updateProgress);
+  progressObserver.observe(body);
+  progressObserver.observe(scroll);
+  scroll.addEventListener('scroll', updateProgress, { passive: true });
+
+  let touch = null;
+  scroll.addEventListener('touchstart', event => {
+    touch = event.touches.length === 1 ? event.touches[0] : null;
+  }, { passive: true });
+  scroll.addEventListener('touchcancel', () => { touch = null; });
+  scroll.addEventListener('touchend', event => {
+    if (!touch || !window.getSelection()?.isCollapsed) return;
+    const end = event.changedTouches[0];
+    const dx = end.clientX - touch.clientX;
+    const dy = end.clientY - touch.clientY;
+    touch = null;
+    if (Math.abs(dx) > Math.max(52, 1.6 * Math.abs(dy))) (dx < 0 ? newerBtn : olderBtn).click();
+  });
+
   async function loadEntry(nextDate) {
     if (closed || !nextDate) return;
     const index = dates.indexOf(nextDate);
@@ -61,6 +142,11 @@ export async function openReader(dateStr, { allDates = [], onClose = null } = {}
     controller = new AbortController();
     const myRequest = ++requestId;
 
+    const previous = dateEl.dateTime;
+    if (previous !== nextDate) {
+      writeHistory('patchlog', { replace: true, data: { entry: nextDate, readerFrom, logReturn } });
+    }
+    share.hidden = true;
     dateEl.textContent = formatDot(nextDate);
     dateEl.setAttribute('datetime', nextDate);
     posEl.textContent = `${dates.length - index} / ${dates.length}`;
@@ -88,8 +174,13 @@ export async function openReader(dateStr, { allDates = [], onClose = null } = {}
       if (closed || myRequest !== requestId) return;
       if (text === null) throw new Error('load failed');
       body.textContent = text;
+      emit('logRead', nextDate);
       statusEl.textContent = text ? '' : t('这篇日志没有正文', 'This entry is empty', '본문이 없습니다');
-      readDate = nextDate;
+      if (previous !== nextDate && motionAllowed()) {
+        const offset = previous > nextDate ? -20 : 20;
+        body.animate([{ opacity: 0, transform: `translateX(${offset}px)` }, { opacity: 1, transform: 'none' }],
+          { duration: 270, easing: 'ease-out' });
+      }
     } catch {
       if (closed || myRequest !== requestId) return;
       statusEl.textContent = t('日志加载失败，请重试。', 'Could not load this entry. Please try again.', '로그를 불러오지 못했습니다. 다시 시도해 주세요.');

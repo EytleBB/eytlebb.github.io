@@ -8,6 +8,8 @@ import { initHeader, syncActiveNav, syncHeaderSurface, syncShellCopy } from './c
 import { initLangMenu } from './components/lang-menu.js';
 import { initMobileMenu } from './components/mobile-menu.js';
 import { closeActiveOverlay } from './components/overlay.js';
+import { openReader } from './components/reader.js';
+import { cachedLogDates } from './data/loaders.js';
 import { initAmbientMotion } from './motion/ambient.js';
 import { revealAll } from './motion/reveal.js';
 import { renderHome } from './views/home.js';
@@ -101,7 +103,18 @@ document.addEventListener('click', event => {
 
 window.addEventListener('popstate', event => {
   const next = sectionFromLocation(location.pathname, location.hash);
-  mountSection(next, { replace: true, data: event.state || null, animate: false });
+  const data = event.state;
+  // Reader history is an overlay on the originating view. Keep its DOM, draft and scroll position.
+  if (next === state.section && data?.logReturn && !data.entry) {
+    closeActiveOverlay(true);
+    currentView?.restoreOrigin?.(data.logReturn);
+    return;
+  }
+  if (next === 'patchlog' && data?.readerFrom === state.section && cachedLogDates()?.includes(data.entry)) {
+    openReader(data.entry, { allDates: cachedLogDates(), restore: true });
+    return;
+  }
+  mountSection(next, { replace: true, data, animate: false });
 });
 window.addEventListener('hashchange', () => {
   const next = sectionFromLocation(location.pathname, location.hash);
@@ -115,5 +128,10 @@ document.documentElement.lang = state.lang;
 syncShellCopy();
 updateLamp();
 langMenu.sync();
-mountSection(state.section, { replace: true, data: history.state || null, animate: false });
+const initialData = { ...history.state };
+if (state.section === 'patchlog') {
+  const date = new URLSearchParams(location.search).get('date');
+  if (date !== null) initialData.entry = date;
+}
+mountSection(state.section, { replace: true, data: initialData, animate: false });
 initAmbientMotion();
