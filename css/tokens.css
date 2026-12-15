@@ -1,0 +1,156 @@
+/* ============================================================
+   This is Eytle — design tokens (spec v1 §1)
+   Night is the brand default; day swaps the whole palette.
+   ============================================================ */
+@font-face {
+  font-family:'PatchFont';
+  src:url('../fonts/Minecraft AE.woff2') format('woff2'),url('../fonts/Minecraft AE.woff') format('woff');
+  font-weight:normal; font-style:normal; font-display:swap;
+}
+@font-face {
+  font-family:'Cormorant'; src:url('../fonts/cormorant-garamond-latin-400.woff2') format('woff2');
+  font-style:normal; font-weight:400; font-display:swap;
+}
+@font-face {
+  font-family:'Cormorant'; src:url('../fonts/cormorant-garamond-latin-400-italic.woff2') format('woff2');
+  font-style:italic; font-weight:400; font-display:swap;
+}
+@font-face {
+  font-family:'Manrope'; src:url('../fonts/manrope-latin-variable.woff2') format('woff2');
+  font-style:normal; font-weight:200 800; font-display:swap;
+}
+
+:root,
+[data-theme="night"] {
+  color-scheme:dark;
+
+  /* Paper: three depths separate regions instead of outlines. */
+  --paper-0:#080f14;
+  --paper-1:#0d161d;
+  --paper-2:#131e26;
+  --paper-0-rgb:8,15,20;
+
+  --text-1:#eee9de;
+  --text-2:#a7b0af;
+  --text-3:#8d9798;
+  --line:rgba(213,220,215,.12);
+  --line-strong:rgba(213,220,215,.24);
+
+  /* Amber is rare: current page, dates, primary actions. */
+  --accent:#c9a674;
+  --accent-strong:#e0c497;
+  --on-accent:#101416;
+  /* Birch silver: tags, secondary icons, focus halo. */
+  --birch:#c8d0cf;
+  --feedback:rgba(201,166,116,.06);
+
+  /* Zero-bitmap fallback when WebGL2 is unavailable, reduced motion is on, or site-horror is active. */
+  --bg-fallback:
+    radial-gradient(ellipse 46% 52% at 71% 52%,rgba(229,165,88,.34),rgba(165,108,52,.10) 46%,transparent 74%),
+    linear-gradient(180deg,#050b10 0%,#0b1720 42%,#11222e 65%,#09131b 66%,#060c11 100%);
+  --bg-silhouettes:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1600 900' preserveAspectRatio='xMidYMid slice'%3E%3Cg fill='%23050a0f'%3E%3Crect x='46' y='0' width='22' height='610' opacity='.85'/%3E%3Crect x='610' y='0' width='12' height='610' opacity='.35'/%3E%3Crect x='682' y='0' width='18' height='610' opacity='.52'/%3E%3Crect x='770' y='0' width='26' height='610' opacity='.72'/%3E%3Crect x='860' y='0' width='14' height='610' opacity='.42'/%3E%3Crect x='948' y='0' width='32' height='610' opacity='.86'/%3E%3Crect x='1030' y='0' width='15' height='610' opacity='.46'/%3E%3Crect x='1225' y='0' width='22' height='610' opacity='.66'/%3E%3Crect x='1310' y='0' width='36' height='610' opacity='.9'/%3E%3Crect x='1412' y='0' width='18' height='610' opacity='.58'/%3E%3Crect x='1490' y='0' width='42' height='610' opacity='.95'/%3E%3C/g%3E%3C/svg%3E");
+  --hero-scrim:
+    linear-gradient(90deg,rgba(6,13,20,.64) 0%,rgba(6,13,20,.26) 40%,transparent 64%),
+    linear-gradient(180deg,rgba(6,13,20,.56) 0%,rgba(6,13,20,.14) 12%,transparent 24%);
+  --banner-scrim:
+    linear-gradient(90deg,rgba(6,13,20,.76) 0%,rgba(6,13,20,.34) 55%,rgba(6,13,20,.16) 100%),
+    linear-gradient(180deg,rgba(6,13,20,.54) 0%,rgba(6,13,20,.12) 34%,transparent 58%,var(--paper-0) 100%);
+  --header-solid:rgba(var(--paper-0-rgb),.96);
+  --overlay-bg:rgba(4,10,14,.86);
+}
+
+:root {
+  /* Type */
+  --font-display:'Cormorant','Noto Serif',Georgia,serif;
+  --font-cjk:'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC','Source Han Sans SC';
+  --font-body:'Manrope',var(--font-cjk),system-ui,-apple-system,'Segoe UI',sans-serif;
+  --font-heading:var(--font-display);
+  --heading-weight:400;
+  --heading-tracking:-.02em;
+  --font-log:'PatchFont',ui-monospace,monospace;
+
+  --fs-h1:clamp(2.75rem,5vw,4.75rem);
+  --fs-h2:2rem;
+  --fs-h3:1.125rem;
+  --fs-body:0.9375rem;
+  --fs-small:0.8125rem;
+  --fs-caption:0.75rem;
+  --lh-body:1.8;
+
+  /* Space (4px base) */
+  --s-1:0.25rem; --s-2:0.5rem; --s-3:0.75rem; --s-4:1rem; --s-5:1.5rem;
+  --s-6:2rem; --s-7:3rem; --s-8:4rem; --s-9:6rem; --s-10:8rem;
+  --gutter:clamp(1.25rem,5vw,4.5rem);
+  --container:70rem;
+  --measure:68ch;
+  --r:0.125rem;
+  --header-h:3.5rem;
+  --footer-h:3rem;
+
+  /* Motion */
+  --ease-out:cubic-bezier(.22,1,.36,1);
+  --t-fast:150ms;
+  --t-base:250ms;
+  --t-slow:400ms;
+
+  /* Layers */
+  --z-bg:0; --z-app:3; --z-menu:20; --z-header:30; --z-overlay:50; --z-wipe:100;
+}
+
+[data-theme="day"] {
+  color-scheme:light;
+  --paper-0:#eeeee5;
+  --paper-1:#e6e7dc;
+  --paper-2:#f6f5ee;
+  --paper-0-rgb:238,238,229;
+
+  --text-1:#263731;
+  --text-2:#4b5d54;
+  --text-3:#5e6c60;
+  --line:rgba(38,55,49,.15);
+  --line-strong:rgba(38,55,49,.28);
+
+  --accent:#795b34;
+  --accent-strong:#5c442a;
+  --on-accent:#faf6eb;
+  --birch:#6d7f78;
+  --feedback:rgba(82,98,83,.06);
+
+  --bg-fallback:
+    radial-gradient(ellipse 46% 52% at 71% 52%,rgba(255,238,198,.85),rgba(235,222,190,.35) 48%,transparent 76%),
+    linear-gradient(180deg,#d8ded5 0%,#e5e7de 42%,#f1efe4 65%,#d3dad1 66%,#cfd6cd 100%);
+  --bg-silhouettes:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1600 900' preserveAspectRatio='xMidYMid slice'%3E%3Cg fill='%232e4139'%3E%3Crect x='46' y='0' width='22' height='610' opacity='.62'/%3E%3Crect x='610' y='0' width='12' height='610' opacity='.22'/%3E%3Crect x='682' y='0' width='18' height='610' opacity='.34'/%3E%3Crect x='770' y='0' width='26' height='610' opacity='.50'/%3E%3Crect x='860' y='0' width='14' height='610' opacity='.28'/%3E%3Crect x='948' y='0' width='32' height='610' opacity='.64'/%3E%3Crect x='1030' y='0' width='15' height='610' opacity='.30'/%3E%3Crect x='1225' y='0' width='22' height='610' opacity='.46'/%3E%3Crect x='1310' y='0' width='36' height='610' opacity='.68'/%3E%3Crect x='1412' y='0' width='18' height='610' opacity='.40'/%3E%3Crect x='1490' y='0' width='42' height='610' opacity='.74'/%3E%3C/g%3E%3C/svg%3E");
+  --hero-scrim:
+    linear-gradient(90deg,rgba(232,235,224,.70) 0%,rgba(232,235,224,.28) 40%,transparent 64%),
+    linear-gradient(180deg,rgba(222,229,218,.58) 0%,rgba(222,229,218,.16) 12%,transparent 24%);
+  --banner-scrim:
+    linear-gradient(90deg,rgba(236,238,225,.84) 0%,rgba(236,238,225,.42) 55%,rgba(236,238,225,.22) 100%),
+    linear-gradient(180deg,rgba(236,238,225,.60) 0%,rgba(236,238,225,.14) 34%,transparent 58%,var(--paper-0) 100%);
+  --overlay-bg:rgba(220,224,211,.86);
+}
+
+/* Chinese and Korean headings use the platform sans-serif with weight contrast. */
+:lang(zh) { --font-heading:var(--font-cjk),sans-serif; --heading-weight:600; --heading-tracking:.02em; --fs-h1:clamp(2rem,3.6vw,3.25rem); --fs-h2:1.5rem; --lh-body:1.85; }
+:lang(ko) {
+  --font-cjk:'Apple SD Gothic Neo','Malgun Gothic','Noto Sans CJK KR','Source Han Sans K';
+  --font-heading:var(--font-cjk),sans-serif; --heading-weight:600; --heading-tracking:0; --fs-h1:clamp(2rem,3.6vw,3.25rem); --fs-h2:1.5rem; --lh-body:1.85;
+}
+
+@media (min-width:1000px) {
+  /* Lock desktop proportions to the 1280x660..760 browser reference canvas (1rem = 16px at 200% OS scale)
+     so 100%, 133%, 150%, 200% OS scaling and 1080p/2K monitors render identically framed UI. */
+  html { font-size:clamp(12.5px, min(1.25vw, 2.424svh), 32px); }
+  :root {
+    --gutter:5rem;
+    --container:63rem;
+    --header-h:3.125rem;
+    --footer-h:2.6875rem;
+  }
+}
+@media (max-width:999px) {
+  :root { --header-h:54px; }
+}
+@media (max-width:759px) {
+  :root { --fs-h2:28px; }
+  :lang(zh), :lang(ko) { --fs-h2:22px; }
+}

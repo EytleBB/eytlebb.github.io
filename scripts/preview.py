@@ -12,6 +12,10 @@ LEGACY = {'/index.html': '/', '/museum.html': '/museum', '/museum-admin.html': '
 
 
 class Preview(SimpleHTTPRequestHandler):
+    def end_headers(self):
+        self.send_header('Cache-Control', 'no-store')
+        super().end_headers()
+
     def send_head(self):
         request = urlsplit(self.path)
         destination = LEGACY.get(request.path)

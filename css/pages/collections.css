@@ -1,0 +1,278 @@
+/* Collections (/tools & /downloads): large editorial tool tiles and crisp split-tag download rows.
+   Uses the desktop rem baseline (1rem = 16px at 1280x680) and standard breakpoints below 1000px. */
+
+.collection-body {
+  padding-top:var(--s-7);
+}
+
+/* ---------- Tools (/tools): large dual tiles ---------- */
+.tools-grid {
+  display:grid;
+  grid-template-columns:repeat(2, minmax(0, 1fr));
+  gap:1.5rem;
+}
+
+.tool-tile {
+  display:flex;
+  flex-direction:column;
+  justify-content:space-between;
+  gap:1.75rem;
+  min-height:15.5rem;
+  padding:1.75rem;
+  border:1px solid var(--line);
+  border-radius:var(--r);
+  background:var(--paper-1);
+  transition:border-color var(--t-fast), background var(--t-fast), transform var(--t-base) var(--ease-out);
+}
+.tool-tile:hover,
+.tool-tile:focus-visible {
+  border-color:var(--accent);
+  background:var(--paper-2);
+  transform:translateY(-2px);
+}
+.tool-tile:focus-visible {
+  outline-offset:-2px;
+}
+
+.tool-head {
+  display:flex;
+  align-items:flex-start;
+  justify-content:space-between;
+  gap:1rem;
+}
+
+.tool-thumb {
+  display:grid;
+  place-items:center;
+  width:4.5rem;
+  height:4.5rem;
+  padding:0.625rem;
+  border:1px solid var(--line);
+  border-radius:var(--r);
+  background:var(--paper-0);
+  flex-shrink:0;
+}
+.tool-ico {
+  width:100%;
+  height:100%;
+  object-fit:contain;
+}
+.tool-ico.is-pixelated {
+  image-rendering:pixelated;
+}
+
+.tool-tags {
+  display:flex;
+  flex-wrap:wrap;
+  justify-content:flex-end;
+  gap:0.375rem;
+}
+
+.tool-main {
+  min-width:0;
+}
+.tool-name {
+  font-family:var(--font-display);
+  font-weight:400;
+  font-size:1.75rem;
+  line-height:1.25;
+  letter-spacing:-.015em;
+  color:var(--text-1);
+  overflow-wrap:anywhere;
+}
+:lang(zh) .tool-name,
+:lang(ko) .tool-name {
+  font-family:var(--font-heading);
+  font-weight:var(--heading-weight);
+  font-size:1.45rem;
+  letter-spacing:.01em;
+}
+
+.tool-foot {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:1rem;
+  padding-top:1rem;
+  border-top:1px solid var(--line);
+}
+.tool-host {
+  min-width:0;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+  color:var(--text-3);
+  font-size:0.75rem;
+  letter-spacing:.04em;
+}
+.tool-open {
+  display:inline-flex;
+  align-items:center;
+  gap:0.4375rem;
+  flex-shrink:0;
+  color:var(--accent);
+  font-size:0.8125rem;
+  letter-spacing:.04em;
+  white-space:nowrap;
+}
+.tool-open .site-icon {
+  width:0.9375rem;
+  height:0.9375rem;
+  transition:transform var(--t-base) var(--ease-out);
+}
+.tool-tile:hover .tool-open .site-icon,
+.tool-tile:focus-visible .tool-open .site-icon {
+  transform:translate(2px, -2px);
+}
+.tool-tile[data-internal="true"]:hover .tool-open .site-icon,
+.tool-tile[data-internal="true"]:focus-visible .tool-open .site-icon {
+  transform:translateX(3px);
+}
+
+/* ---------- Downloads (/downloads): hairline rows with line icons & split tags ---------- */
+.downloads-list {
+  display:flex;
+  flex-direction:column;
+  list-style:none;
+}
+
+.dl-row {
+  display:grid;
+  grid-template-columns:auto minmax(0, 1fr) auto;
+  align-items:center;
+  gap:1.375rem;
+  padding:1.375rem 0.75rem;
+  border-top:1px solid var(--line);
+  transition:background var(--t-fast);
+}
+.downloads-list > li:last-child .dl-row {
+  border-bottom:1px solid var(--line);
+}
+.dl-row:hover,
+.dl-row:focus-visible {
+  background:var(--feedback);
+}
+.dl-row:focus-visible {
+  outline-offset:-2px;
+}
+
+.dl-icon-box {
+  display:grid;
+  place-items:center;
+  width:2.75rem;
+  height:2.75rem;
+  border:1px solid var(--line);
+  border-radius:var(--r);
+  background:var(--paper-1);
+  color:var(--text-2);
+  transition:border-color var(--t-fast), color var(--t-fast);
+}
+.dl-icon-box .site-icon {
+  width:1.25rem;
+  height:1.25rem;
+}
+.dl-row:hover .dl-icon-box,
+.dl-row:focus-visible .dl-icon-box {
+  border-color:var(--accent);
+  color:var(--accent);
+}
+
+.dl-info {
+  min-width:0;
+  display:flex;
+  flex-direction:column;
+  gap:0.5rem;
+}
+.dl-name {
+  font-size:1.0625rem;
+  font-weight:500;
+  line-height:1.35;
+  color:var(--text-1);
+  overflow-wrap:anywhere;
+  transition:color var(--t-fast);
+}
+.dl-row:hover .dl-name,
+.dl-row:focus-visible .dl-name {
+  color:var(--accent);
+}
+
+.dl-tags {
+  display:flex;
+  flex-wrap:wrap;
+  gap:0.375rem;
+}
+.dl-tags .tag {
+  font-variant-numeric:tabular-nums;
+}
+
+.dl-cta {
+  display:inline-flex;
+  align-items:center;
+  gap:0.5rem;
+  min-height:2.25rem;
+  padding:0 0.9375rem;
+  border:1px solid var(--line-strong);
+  border-radius:var(--r);
+  color:var(--text-1);
+  font-size:0.78125rem;
+  letter-spacing:.03em;
+  white-space:nowrap;
+  transition:border-color var(--t-fast), color var(--t-fast), background var(--t-fast);
+}
+.dl-cta .site-icon {
+  width:0.9375rem;
+  height:0.9375rem;
+  color:var(--accent);
+  transition:transform var(--t-base) var(--ease-out);
+}
+.dl-row:hover .dl-cta,
+.dl-row:focus-visible .dl-cta {
+  border-color:var(--accent);
+  color:var(--accent);
+}
+.dl-row[data-action="download"]:hover .dl-cta .site-icon,
+.dl-row[data-action="download"]:focus-visible .dl-cta .site-icon {
+  transform:translateY(2px);
+}
+.dl-row[data-action="drive"]:hover .dl-cta .site-icon,
+.dl-row[data-action="drive"]:focus-visible .dl-cta .site-icon {
+  transform:translate(2px, -2px);
+}
+
+@media (prefers-reduced-motion:reduce) {
+  .tool-tile,
+  .tool-open .site-icon,
+  .dl-cta .site-icon {
+    transition:none;
+    transform:none !important;
+  }
+}
+
+@media (max-width:759px) {
+  .collection-body { padding-top:var(--s-6); }
+  .tools-grid { grid-template-columns:minmax(0, 1fr); gap:16px; }
+  .tool-tile { min-height:0; gap:20px; padding:20px; }
+  .tool-thumb { width:60px; height:60px; padding:8px; }
+  .tool-name { font-size:22px; }
+  :lang(zh) .tool-name, :lang(ko) .tool-name { font-size:20px; }
+  .tool-host { font-size:12px; }
+  .tool-open { font-size:13px; }
+  .tool-open .site-icon { width:15px; height:15px; }
+
+  .dl-row {
+    grid-template-columns:auto minmax(0, 1fr);
+    gap:12px 14px;
+    padding:18px 4px;
+  }
+  .dl-icon-box { width:40px; height:40px; }
+  .dl-icon-box .site-icon { width:18px; height:18px; }
+  .dl-name { font-size:16px; }
+  .dl-cta {
+    grid-column:2;
+    justify-self:start;
+    min-height:36px;
+    padding:0 14px;
+    font-size:13px;
+  }
+  .dl-cta .site-icon { width:15px; height:15px; }
+}

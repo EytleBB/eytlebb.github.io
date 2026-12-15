@@ -1,0 +1,31 @@
+/* Motion: one-time reveals, section crossfade, theme wipe. Fully static without .motion-ok. */
+html.motion-ok [data-reveal] {
+  opacity:0; transform:translateY(12px);
+  transition:opacity var(--t-slow) var(--ease-out), transform var(--t-slow) var(--ease-out);
+  transition-delay:var(--reveal-delay,0ms);
+}
+html.motion-ok [data-reveal].is-visible { opacity:1; transform:none; }
+
+.hero-inner > * { animation:hero-in 1s var(--ease-out) both; }
+.hero-inner > :nth-child(2) { animation-delay:.06s; }
+.hero-inner > :nth-child(3) { animation-delay:.14s; }
+.hero-inner > :nth-child(4) { animation-delay:.22s; }
+@keyframes hero-in { from { opacity:0; transform:translateY(14px); } }
+
+/* Section switch: a short crossfade via View Transitions. */
+::view-transition-old(root), ::view-transition-new(root) { animation-duration:var(--t-base); animation-timing-function:var(--ease-out); }
+html.theme-changing::view-transition-old(root), html.theme-changing::view-transition-new(root) { animation:none; mix-blend-mode:normal; }
+html.theme-changing::view-transition-old(root) { z-index:1; }
+html.theme-changing::view-transition-new(root) { z-index:2; }
+.theme-wipe {
+  position:fixed; inset:0; z-index:var(--z-wipe); pointer-events:none;
+  background:radial-gradient(circle at var(--theme-x) var(--theme-y),#c7b99b,#14242c 65%,#080f14);
+  will-change:clip-path,opacity;
+}
+.theme-wipe.to-day { background:radial-gradient(circle at var(--theme-x) var(--theme-y),#f2e9d5,#c5c8b7 65%,#eeeee5); }
+
+@media (prefers-reduced-motion:reduce) {
+  *, *::before, *::after { transition:none !important; animation:none !important; scroll-behavior:auto !important; }
+  [data-reveal] { opacity:1 !important; transform:none !important; }
+  .ambient-motes, .forest-scene { display:none !important; }
+}

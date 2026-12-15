@@ -16,10 +16,10 @@ test('patch log preserves leading paragraph indentation', () => {
 });
 
 test('patch log content bypasses stale browser caches', () => {
-  assert.match(main, /fetch\('\.\/logs\/index\.json', \{ cache: 'no-store' \}\)/);
-  assert.match(main, /fetch\(`\.\/logs\/\$\{latest\}\.txt`, \{ cache: 'no-store' \}\)/);
-  assert.match(main, /fetch\(`\.\/logs\/\$\{dateStr\}\.txt`, \{ cache: 'no-store', signal: controller\.signal \}\)/);
-  assert.match(html, /<script\s+src="js\/main\.js\?v=[^"\s]+"/);
+  const loaders = fs.readFileSync(path.join(root, 'js/data/loaders.js'), 'utf8');
+  assert.match(loaders, /fetch\(LOG_INDEX, \{ cache: 'no-store' \}\)/);
+  assert.match(loaders, /fetch\(`\.\/logs\/\$\{date\}\.txt`, \{ cache: 'no-store', signal \}\)/);
+  assert.match(html, /<script\s+type="module"\s+src="js\/app\.js\?v=[^"\s]+"/);
 });
 
 test('day-mode patch log cards use a light frosted surface', () => {
@@ -55,7 +55,9 @@ test('patch log layout avoids duplicated archive labels', () => {
 });
 
 test('patch log navigation is localized', () => {
-  assert.match(html, /data-section="patchlog" data-zh="斑驳日志" data-en="Patch Log" data-ko="패치 로그"/);
+  const i18n = fs.readFileSync(path.join(root, 'js/core/i18n.js'), 'utf8');
+  assert.match(html, /data-nav="patchlog"\s+data-i18n="nav\.patchlog"/);
+  assert.match(i18n, /'nav\.patchlog':\s*\['斑驳日志',\s*'Patch Log',\s*'패치 로그'\]/);
 });
 
 test('pending page loads cannot overwrite a newer navigation or language render', async () => {

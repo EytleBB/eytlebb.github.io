@@ -20,6 +20,21 @@ html.site-horror[data-theme="night"] {
   --horror-text:#b97773;
   --mc-bg:#11090c; --mc-panel:#1c0c12; --mc-btn:#54222c;
   --mc-green:#d8857c; --mc-red:#ed746f; --mc-white:#e3c7be;
+  /* Redesigned main-site semantic tokens */
+  --paper-0:#090508; --paper-1:#13080e; --paper-2:#1c0c13; --paper-0-rgb:9,5,8;
+  --text-1:#e3c7be; --text-2:#b79997; --text-3:#9f7f81;
+  --line:rgba(185,90,97,.23); --line-strong:rgba(195,100,104,.42);
+  --accent:#d26a69; --accent-strong:#edaaa0; --on-accent:#130609;
+  --birch:#c9827b; --feedback:rgba(120,34,46,.15);
+  --header-solid:rgba(14,5,10,.92); --overlay-bg:rgba(10,2,7,.9);
+  --bg-fallback:
+    radial-gradient(ellipse 46% 52% at 71% 52%,rgba(165,45,62,.28),rgba(98,18,32,.09) 46%,transparent 74%),
+    linear-gradient(180deg,#050104 0%,#12050a 42%,#1d0910 65%,#0d0307 66%,#080205 100%);
+  --bg-silhouettes:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1600 900' preserveAspectRatio='xMidYMid slice'%3E%3Cg fill='%23050103'%3E%3Crect x='46' y='0' width='22' height='610' opacity='.85'/%3E%3Crect x='610' y='0' width='12' height='610' opacity='.35'/%3E%3Crect x='682' y='0' width='18' height='610' opacity='.52'/%3E%3Crect x='770' y='0' width='26' height='610' opacity='.72'/%3E%3Crect x='860' y='0' width='14' height='610' opacity='.42'/%3E%3Crect x='948' y='0' width='32' height='610' opacity='.86'/%3E%3Crect x='1030' y='0' width='15' height='610' opacity='.46'/%3E%3Crect x='1225' y='0' width='22' height='610' opacity='.66'/%3E%3Crect x='1310' y='0' width='36' height='610' opacity='.9'/%3E%3Crect x='1412' y='0' width='18' height='610' opacity='.58'/%3E%3Crect x='1490' y='0' width='42' height='610' opacity='.95'/%3E%3C/g%3E%3C/svg%3E");
+  --hero-scrim:linear-gradient(90deg,rgba(10,3,7,.78),rgba(21,4,9,.14) 58%,rgba(8,2,5,.1)),
+    linear-gradient(180deg,rgba(12,2,7,.18),transparent 38%,rgba(12,2,6,.19) 69%,#090508);
+  --banner-scrim:linear-gradient(90deg,rgba(9,3,7,.92),rgba(12,4,9,.72)),
+    linear-gradient(180deg,rgba(12,2,7,.35),transparent 58%,var(--paper-0) 100%);
   background:#090508; color:var(--parchment);
   scrollbar-color:#68333d #0d060a;
 }
@@ -68,8 +83,14 @@ html.site-horror .brand img {
   filter:grayscale(1) sepia(.65) saturate(2.4) hue-rotate(313deg) brightness(.8);
 }
 html.site-horror :is(.nav-i,.lang button) { color:var(--dim); }
-html.site-horror :is(.nav-i.on,.lang button.on) { color:#f0b8aa; }
-html.site-horror .nav-i::after { background:#c65b62; box-shadow:0 0 9px rgba(173,35,60,.3); }
+html.site-horror :is(.nav-i.on,.lang button.on,.nav-link[aria-current="page"],.lang-option[aria-checked="true"]) { color:#f0b8aa; }
+html.site-horror :is(.nav-i,.nav-link)::after { background:#c65b62; box-shadow:0 0 9px rgba(173,35,60,.3); }
+html.site-horror .site-header[data-solid="true"] {
+  background:var(--header-solid); border-color:rgba(167,63,77,.3);
+  box-shadow:0 1px 0 rgba(87,16,31,.25),0 12px 36px rgba(0,0,0,.15);
+}
+html.site-horror .mobile-menu { background:#090508; }
+html.site-horror .wordmark b { color:#e47779; }
 html.site-horror .lamp { border-color:#69353f; background:rgba(40,9,18,.5); color:#c9827b; }
 html.site-horror .lamp:is(:hover,:focus-visible) { color:#f2b2a1; border-color:#cd6b68; }
 html.site-horror .hero-status i { background:#d76c70; box-shadow:0 0 12px rgba(199,56,67,.55); }
@@ -133,7 +154,7 @@ html.site-horror .lightbox-developer-line::after { background:none; animation:no
 html.site-horror .lightbox-status { color:#bd8c8d; }
 
 /* Hide public artwork immediately, including before the lazy overlay is mounted. */
-html.site-horror[data-horror-surface="site"] :is(.gal-item,.gallery-grid,.gallery-masonry,.lightbox-photo) img {
+html.site-horror[data-horror-surface="site"] :is(.gal-item,.gallery-grid,.gallery-masonry,.waterfall-card,.lightbox-photo) img {
   opacity:0!important;
 }
 /* The loading cover hides text paint without changing currentColor used by SVG icons. */
@@ -163,8 +184,8 @@ html.site-horror .gallery-masonry > .site-horror-image-host {
   display:block; break-inside:avoid; margin:0 0 22px;
 }
 html.site-horror .gallery-masonry > .site-horror-image-host > img { margin-bottom:0; }
-html.site-horror :is(.gal-item,.gallery-grid .site-horror-image-host) { background:#15050c; }
-html.site-horror .gal-item { box-shadow:inset 0 0 0 1px rgba(194,65,81,.35); }
+html.site-horror :is(.gal-item,.gallery-grid .site-horror-image-host,.waterfall-card) { background:#15050c; }
+html.site-horror :is(.gal-item,.waterfall-card) { box-shadow:inset 0 0 0 1px rgba(194,65,81,.35); }
 html.site-horror .gallery-grid img { border-color:#693440; }
 html.site-horror .gallery-grid img:hover { border-color:#d1747a; }
 html.site-horror .lightbox-photo > .site-horror-image { z-index:5; object-fit:contain; }

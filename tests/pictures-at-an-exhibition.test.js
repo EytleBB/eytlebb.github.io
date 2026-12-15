@@ -9,19 +9,22 @@ const read = file => fs.readFileSync(path.join(root, file), 'utf8');
 
 test('canonical exhibition names are wired through every visitor-facing surface', () => {
   const index = read('index.html');
-  const main = read('js/main.js');
+  const i18n = read('js/core/i18n.js');
+  const homeView = read('js/views/home.js');
+  const siteData = read('js/data/site-data.js');
+  const galleryView = read('js/views/gallery.js');
   const museumHtml = read('museum.html');
   const museum = read('js/museum.js');
 
-  assert.match(index, /data-section="gallery"[^>]+data-zh="图画展览会"[^>]+data-en="Pictures At An Exhibition"[^>]+data-ko="전람회의 그림"/);
-  assert.match(main, /name: '图画展览会',\s+nameEn: 'Pictures At An Exhibition',\s+nameKo: '전람회의 그림',\s+github: 'https:\/\/github\.com\/EytleBB\/Eytle-Museum'/);
-  const home = main.slice(main.indexOf('async function renderAbout()'), main.indexOf('function renderProjects()'));
-  assert.match(home, /<h2>\$\{t\('图画展览会','Pictures At An Exhibition','전람회의 그림'\)\}<\/h2>/);
+  assert.match(index, /data-nav="gallery"\s+data-i18n="nav\.gallery"/);
+  assert.match(i18n, /'nav\.gallery':\s*\['图画展览会',\s*'Pictures At An Exhibition',\s*'전람회의 그림'\]/);
+  assert.match(siteData, /name: '图画展览会',\s+nameEn: 'Pictures At An Exhibition',\s+nameKo: '전람회의 그림',\s+github: 'https:\/\/github\.com\/EytleBB\/Eytle-Museum'/);
+  assert.match(homeView, /exhibitTitle:\s*t\('图画展览会',\s*'Pictures At An Exhibition',\s*'전람회의 그림'\)/);
   assert.match(museumHtml, /<h1 id="exhibition-title"><\/h1>/);
   assert.match(museum, /exhibitionTitle\.textContent = exhibitionName/);
   assert.match(museum, /const exhibitionName = T\('图画展览会', 'Pictures At An Exhibition', '전람회의 그림'\)/);
   assert.match(museum, /fail\(\s*'暂无图片，或图片加载失败。请刷新重试。',\s*'No images are available, or the images failed to load\. Please reload and try again\.',\s*'이미지가 없거나 불러오지 못했습니다\. 새로고침 후 다시 시도하세요\.'\s*\)/s);
-  assert.match(main, /location\.href = '\/museum'/);
+  assert.match(galleryView, /location\.href = '\/museum'/);
 });
 
 test('failed, empty and populated web exhibitions retain their localized heading and distinct states', async () => {

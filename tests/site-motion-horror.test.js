@@ -22,7 +22,7 @@ function harness({ horror = false, intersection = true, forest = true } = {}) {
   let nextFrame = 1;
   const media = Object.assign(eventTarget(), { matches: false });
   const root = { classList: classes(...(horror ? ['site-horror'] : [])), dataset: { theme: 'night', section: 'about' }, clientWidth: 1200 };
-  const hero = { getBoundingClientRect: () => ({ top: 0, bottom: 500 }) };
+  const hero = { classList: classes(), getBoundingClientRect: () => ({ top: 0, bottom: 500 }) };
   const stage = Object.assign(eventTarget(), { querySelector: () => hero, contains: () => true });
   const gl = new Proxy({ MAX_VIEWPORT_DIMS: 1, NO_ERROR: 0,
     getParameter: key => key === 1 ? [4096, 4096] : 4096,
@@ -30,13 +30,21 @@ function harness({ horror = false, intersection = true, forest = true } = {}) {
     createShader: () => ({}), createProgram: () => ({}), createTexture: () => ({}),
     drawArrays: () => calls.draws++,
   }, { get: (object, key) => key in object ? object[key] : () => {} });
-  const context2D = new Proxy({ arc: () => calls.arcs++ }, { get: (object, key) => key in object ? object[key] : () => {} });
-  const canvas = Object.assign(eventTarget(), { hidden: false, classList: classes(), getContext(type) {
+  const context2D = new Proxy({
+    arc: () => calls.arcs++,
+    drawImage: () => calls.draws++,
+    fillRect: () => {},
+    createImageData: (w, h) => ({ data: new Uint8ClampedArray(Math.max(1, w * h * 4)) }),
+    createLinearGradient: () => ({ addColorStop() {} }),
+    createRadialGradient: () => ({ addColorStop() {} }),
+  }, { get: (object, key) => key in object ? object[key] : () => {} });
+  const canvas = Object.assign(eventTarget(), { width: 1200, height: 800, hidden: false, dataset: {}, classList: classes(), getContext(type) {
     calls.contexts++; return type === 'webgl2' ? gl : context2D;
   } });
   const document = Object.assign(eventTarget(), { documentElement: root, hidden: false,
+    createElement: () => ({ width: 0, height: 0, style: {}, getContext: () => context2D }),
     getElementById: id => id === 'stage' ? stage : canvas, querySelector: () => hero });
-  const window = Object.assign(eventTarget(), { innerHeight: 800, devicePixelRatio: 1, matchMedia: () => media });
+  const window = Object.assign(eventTarget(), { innerWidth: 1200, innerHeight: 800, scrollY: 0, devicePixelRatio: 1, matchMedia: () => media });
   class IntersectionObserver {
     constructor(callback) { this.callback = callback; intersections.push(this); }
     observe(target) { this.target = target; }
@@ -50,11 +58,12 @@ function harness({ horror = false, intersection = true, forest = true } = {}) {
   class Image {
     constructor() { this.naturalWidth = 1200; this.naturalHeight = 800; images.push(this); }
   }
-  const context = vm.createContext({ window, document, Image, IntersectionObserver, MutationObserver,
+  const context = vm.createContext({ window, document, Image, IntersectionObserver, MutationObserver, performance,
     stage, REDUCED_MOTION: media, activeSection: 'about',
     requestAnimationFrame: callback => { const id = nextFrame++; frames.set(id, callback); return id; },
     cancelAnimationFrame: id => frames.delete(id),
-    setTimeout: callback => { frames.set(nextFrame++, callback); },
+    setTimeout: callback => { const id = nextFrame++; frames.set(id, callback); return id; },
+    clearTimeout: id => frames.delete(id),
   });
   if (forest) vm.runInContext(forestSource, context);
   else vm.runInContext(`${motionSource}\ninitAmbientMotion();`, context);
@@ -68,8 +77,9 @@ function harness({ horror = false, intersection = true, forest = true } = {}) {
 
 test('forest horror activation immediately hides and cancels a running scene without changing the normal theme', () => {
   const h = harness();
-  h.images[0].onload(); h.tick();
-  assert.equal(h.calls.draws, 1);
+  h.intersect();
+  const drawsBefore = h.calls.draws;
+  assert.ok(drawsBefore >= 1);
   assert.equal(h.canvas.hidden, false);
   assert.equal(h.frames.size, 1);
   h.activate();
@@ -81,25 +91,25 @@ test('forest horror activation immediately hides and cancels a running scene wit
   h.root.dataset.section = 'about'; h.mutate(); h.intersect();
   h.document.emit('visibilitychange'); h.window.emit('pageshow'); h.window.emit('resize');
   assert.equal(h.frames.size, 0);
-  assert.equal(h.calls.draws, 1);
+  assert.equal(h.calls.draws, drawsBefore);
 });
 
-test('an initial horror page allocates no forest WebGL context and late normal images cannot revive it', () => {
+test('an initial horror page allocates no forest canvas context and hero lens stays inert', () => {
   const initial = harness({ horror: true });
   initial.intersect(); initial.mutate(); initial.window.emit('pageshow');
   assert.equal(initial.calls.contexts, 0);
   assert.equal(initial.images.length, 0);
   assert.equal(initial.canvas.hidden, true);
   const late = harness();
-  late.activate(); late.images[0].onload();
+  late.activate();
   assert.equal(late.frames.size, 0);
   assert.equal(late.canvas.hidden, true);
 });
 
 test('the no-IntersectionObserver forest scroll frame is cancelled and never rescheduled in horror mode', () => {
   const h = harness({ intersection: false });
-  h.images[0].onload(); h.window.emit('scroll');
-  assert.equal(h.frames.size, 2, 'one paint and one layout fallback are pending');
+  h.window.emit('scroll');
+  assert.ok(h.frames.size >= 1, 'paint / scroll fallback frame is pending');
   h.activate();
   assert.equal(h.frames.size, 0);
   h.window.emit('scroll');
