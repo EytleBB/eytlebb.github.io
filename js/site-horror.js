@@ -47,7 +47,7 @@ function createSiteHorrorPresentation({ createPixelGlyphPainter, createMuseumHor
   let sceneTime = 0;
   let imageIdentity = 0;
   let paused = true;
-  const selector = '.gal-item img,.gallery-grid img,.gallery-masonry img,.lightbox-photo img';
+  const selector = '.gal-item img,.gallery-grid img,.gallery-masonry img,.waterfall-card img,.lightbox-photo img';
 
   function presenceCue() {
     if (preference.matches || admin) return { alpha: 0.52, near: 0.34, identity: 0, cycle: 0 };
@@ -146,7 +146,7 @@ function createSiteHorrorPresentation({ createPixelGlyphPainter, createMuseumHor
       }
     }
     for (const image of document.querySelectorAll(selector)) {
-      let host = image.closest('.gal-item,.lightbox-photo,.site-horror-image-host');
+      let host = image.closest('.gal-item,.waterfall-card,.lightbox-photo,.site-horror-image-host');
       if (!host) {
         host = document.createElement('span');
         image.replaceWith(host);

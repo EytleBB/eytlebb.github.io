@@ -1,0 +1,335 @@
+/* Home: Firewatch-layered screenprint cover + one compact digest page.
+   Desktop (>=1000px) uses root rem locked to the 1280x760 reference canvas (1rem = 16px),
+   so every OS DPI scale (100%, 133%, 150%, 200%) renders the same visual proportions. */
+
+/* ---------- Hero (100svh full screenprint poster) ---------- */
+.hero {
+  position:relative; width:100%; min-height:35rem; height:100svh; overflow:hidden;
+}
+.hero-frame {
+  position:relative; z-index:1;
+  display:flex; flex-direction:column; justify-content:center;
+  width:100%; height:100%;
+  padding:calc(var(--header-h) + var(--s-6)) var(--gutter) calc(var(--s-6) + 3.5rem);
+  max-width:calc(var(--container) + var(--gutter) * 2); margin-inline:auto;
+}
+.hero-inner {
+  margin-block:auto; max-width:31.5rem; will-change:transform,opacity;
+}
+.hero-topline {
+  display:inline-flex; align-items:center; gap:0.5625rem;
+  color:var(--text-2); font-size:0.6875rem; letter-spacing:.14em;
+}
+.hero-topline i { width:0.28125rem; height:0.28125rem; border-radius:50%; background:var(--accent); }
+.wordmark {
+  margin-top:1.375rem; font-family:var(--font-display); font-size:var(--fs-h1); font-weight:400;
+  letter-spacing:-.035em; line-height:1; text-wrap:balance;
+}
+.wordmark > span { display:block; margin:0 0 0.4375rem 0.25rem; font-size:2.5rem; }
+.wordmark > em {
+  display:block; margin-left:-.04em; font-style:normal;
+  font-size:9.5rem; line-height:.94; letter-spacing:-.045em;
+}
+.wordmark b { font-weight:400; color:var(--accent); }
+.hero-description {
+  max-width:28em; margin-top:1.375rem; color:var(--text-1); font-size:0.84375rem; letter-spacing:.035em;
+}
+.hero-link {
+  display:inline-flex; align-items:center; gap:0.875rem; align-self:flex-start;
+  margin-top:1.375rem; min-height:2.5rem; color:var(--text-1); font-size:0.75rem; letter-spacing:.05em;
+}
+.hero-link > span { padding-bottom:0.25rem; border-bottom:1px solid var(--line-strong); transition:border-color var(--t-fast); }
+.hero-link .site-icon {
+  width:1.9375rem; height:1.9375rem; padding:0.4375rem; border-radius:50%; border:1px solid var(--line-strong);
+  transition:transform var(--t-base) var(--ease-out), border-color var(--t-fast);
+}
+.hero-link:hover > span, .hero-link:hover .site-icon,
+.hero-link.is-hovered > span, .hero-link.is-hovered .site-icon { border-color:var(--accent); }
+.hero-link:hover .site-icon,
+.hero-link.is-hovered .site-icon { transform:translateY(3px); }
+
+/* Opposite-theme circular cursor lens over the hero (preserves native pointer) */
+.hero-lens {
+  position:absolute; inset:0; z-index:2;
+  pointer-events:none; user-select:none; overflow:hidden;
+  background:var(--bg-silhouettes) center / cover no-repeat, var(--bg-fallback);
+  color:var(--text-1);
+  clip-path:circle(var(--lens-r, 0px) at var(--lens-x, -200px) var(--lens-y, -200px));
+  will-change:clip-path; visibility:hidden;
+}
+.hero-lens-scene {
+  position:absolute; top:0; left:0; z-index:0;
+  max-width:none; pointer-events:none; will-change:transform;
+}
+.hero-lens-scrim {
+  position:absolute; inset:0; z-index:1; pointer-events:none;
+  background:var(--hero-scrim);
+}
+.hero-lens .hero-frame { z-index:2; }
+html.site-horror .hero-lens { display:none !important; }
+@media (prefers-reduced-motion:reduce) {
+  .hero-lens { display:none !important; }
+}
+
+/* ---------- Digest: compact two-column overview ---------- */
+/* Negative margin cancels the global 16px scroll-padding so "View content" lands flush under the header. */
+.home-body { position:relative; background:var(--paper-0); scroll-margin-top:-16px; }
+.digest {
+  --waterfall-gap:0.875rem;
+  --msg-row-h:1.625rem;
+  padding-block:1.5rem;
+}
+@media (min-width:1000px) {
+  /* Fill remaining viewport below header+footer by expanding .digest-grid itself (waterfall + anchored form),
+     so .hero scrolls 100% above the header without adding blank space above the footer. */
+  .digest {
+    display:flex; flex-direction:column;
+    min-height:calc(100svh - var(--header-h) - var(--footer-h, 2.6875rem));
+  }
+  .digest-grid { flex:1 1 auto; }
+}
+/* Tighter centred measure (70rem = 1120px at 1280x760); columns near-balanced (1 : 1.05). */
+.digest .container { max-width:calc(70rem + var(--gutter) * 2); }
+.digest-grid {
+  display:grid;
+  grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);
+  grid-template-rows:auto 1fr;
+  grid-template-areas:"log gallery" "msg gallery";
+  column-gap:3rem;
+  align-items:stretch;
+}
+.digest-log { grid-area:log; }
+.digest-gallery { grid-area:gallery; display:flex; flex-direction:column; min-width:0; }
+.digest-msg {
+  grid-area:msg; align-self:end;
+  margin-top:1.625rem; padding-top:0.25rem;
+}
+/* Keep both columns locked top-and-bottom at every moment of the fade-in reveal. */
+html.motion-ok :is(.digest-log, .digest-gallery, .digest-msg)[data-reveal] { transform:none; }
+.digest-block { min-width:0; }
+
+/* Shared quiet block heading: title · meta ··· action (locked height across both columns) */
+.block-head {
+  display:flex; align-items:center; gap:0.6875rem; min-height:2.25rem; margin-bottom:1.25rem; flex-shrink:0;
+}
+.block-title-group { display:flex; align-items:baseline; gap:0.6875rem; min-width:0; }
+.block-head h2 { font-size:1.15rem; line-height:1.25; white-space:nowrap; }
+.block-meta { color:var(--text-3); font-size:0.625rem; letter-spacing:.08em; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.block-link { margin-left:auto; min-height:2.25rem; font-size:0.6875rem; white-space:nowrap; }
+.block-link .site-icon { width:0.75rem; height:0.75rem; }
+.block-link:hover .site-icon { transform:translate(2px,-2px); }
+
+/* ---------- Patch Log: featured latest entry + compact trail ---------- */
+.log-feature { position:relative; padding-left:0.875rem; }
+.log-feature::before {
+  content:''; position:absolute; left:0; top:0.25rem; bottom:0.25rem; width:2px;
+  background:linear-gradient(var(--accent), transparent 92%);
+}
+.log-feature-date { display:flex; align-items:baseline; gap:0.6875rem; flex-wrap:wrap; }
+.log-feature-date .date-log { font-size:1.15rem; line-height:1.2; }
+.log-weekday { color:var(--text-3); font-size:0.65625rem; }
+.log-excerpt {
+  margin-top:0.6875rem; color:var(--text-1);
+  font:0.75rem/1.85 var(--font-log);
+  white-space:pre-wrap; overflow-wrap:anywhere;
+  display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden;
+}
+.log-read { margin-top:0.6875rem; font-size:0.6875rem; color:var(--text-1); }
+.log-read .site-icon { width:0.75rem; height:0.75rem; color:var(--accent); }
+.log-skeleton-line { height:0.6875rem; margin-top:0.6875rem; }
+
+.log-trail { list-style:none; margin-top:1.3125rem; border-top:1px solid var(--line); }
+.trail-row {
+  position:relative; display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center;
+  gap:0.6875rem; width:100%; min-height:2.0625rem; padding:0.3125rem 0.3125rem 0.3125rem 0;
+  border-bottom:1px solid var(--line); text-align:left;
+  transition:background var(--t-fast), padding-left var(--t-base) var(--ease-out);
+}
+button.trail-row:hover, button.trail-row:focus-visible { background:var(--feedback); padding-left:0.6875rem; }
+.trail-row .date-log { font-size:0.65625rem; }
+.trail-text {
+  min-width:0; padding-right:1.5rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+  color:var(--text-2); font-size:0.71875rem;
+}
+.trail-row .site-icon { width:0.75rem; height:0.75rem; color:var(--text-3); transition:color var(--t-fast), transform var(--t-base) var(--ease-out); }
+.trail-row:hover .site-icon { color:var(--accent); transform:translateX(3px); }
+
+/* ---------- Exhibition: two-column uncropped scrolling waterfall ---------- */
+/* Stage is relative + flex:1; the scrolling layer is absolute (inset:0) so a long photo list can never
+   stretch the grid — its height always follows the left column, aligning top and bottom edges. */
+.gallery-waterfall-stage {
+  position:relative; flex:1 1 auto; min-height:23.75rem; overflow:hidden;
+  -webkit-mask-image:linear-gradient(to bottom, transparent 0%, #000 7%, #000 93%, transparent 100%);
+  mask-image:linear-gradient(to bottom, transparent 0%, #000 7%, #000 93%, transparent 100%);
+}
+.waterfall-columns {
+  position:absolute; inset:0;
+  display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:var(--waterfall-gap);
+}
+.waterfall-col { position:relative; height:100%; overflow:hidden; }
+.waterfall-track {
+  display:flex; flex-direction:column; will-change:transform;
+  animation:waterfall-scroll-up var(--duration, 60s) linear var(--delay, 0s) infinite;
+}
+.gallery-waterfall-stage.is-offscreen .waterfall-track { animation-play-state:paused; }
+.gallery-waterfall-stage[data-state="loading"] .waterfall-track,
+.gallery-waterfall-stage[data-state="note"] .waterfall-track { animation:none; }
+.waterfall-skeleton { width:100%; margin-bottom:var(--waterfall-gap); border-radius:var(--r); }
+.waterfall-note { position:absolute; inset:0; display:grid; place-items:center; text-align:center; }
+
+/* Each track holds the set twice; translating -50% lands exactly on the clone, so the loop is seamless. */
+.waterfall-set { display:flex; flex-direction:column; gap:var(--waterfall-gap); padding-bottom:var(--waterfall-gap); }
+.waterfall-card {
+  position:relative; display:block; width:100%; margin:0; padding:0; overflow:hidden;
+  border-radius:var(--r); background:var(--paper-2); cursor:zoom-in;
+  box-shadow:inset 0 0 0 1px var(--line);
+}
+/* Never crop: natural ratio, whatever the picture is (square, landscape or portrait). */
+.waterfall-card img {
+  display:block; width:100%; height:auto; border-radius:inherit;
+  transition:transform .5s var(--ease-out), filter var(--t-base);
+}
+.waterfall-card::after {
+  content:''; position:absolute; inset:0; border-radius:inherit; pointer-events:none;
+  box-shadow:inset 0 0 0 1px var(--line);
+}
+.waterfall-caption {
+  position:absolute; left:0; right:0; bottom:0; padding:1.25rem 0.625rem 0.5rem;
+  font-size:0.65625rem; letter-spacing:.1em; color:rgba(255,255,255,.92);
+  background:linear-gradient(to top, rgba(0,0,0,.62), transparent);
+  opacity:0; transition:opacity .22s ease; pointer-events:none;
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis; text-align:left;
+}
+@media (hover:hover) {
+  .waterfall-card:hover img { transform:scale(1.025); filter:brightness(1.05); }
+  .waterfall-card:hover .waterfall-caption, .waterfall-card:focus-visible .waterfall-caption { opacity:1; }
+}
+.waterfall-card:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
+@keyframes waterfall-scroll-up {
+  from { transform:translate3d(0,0,0); }
+  to { transform:translate3d(0,-50%,0); }
+}
+/* Reduced motion: no loop; a plain scrollable column without the duplicate set. */
+@media (prefers-reduced-motion:reduce) {
+  .waterfall-track { animation:none; }
+  .waterfall-col { overflow-y:auto; scrollbar-width:thin; }
+  .waterfall-set[aria-hidden="true"] { display:none; }
+}
+html.site-horror .waterfall-track { animation-play-state:paused; }
+
+/* Architectural 3D Museum entry button, seated inline in the exhibition header */
+.museum-plaque {
+  display:inline-flex; align-items:center; gap:0.4375rem; margin-left:auto;
+  min-height:1.8125rem; padding:0.25rem 0.6875rem;
+  border-radius:var(--r); background:var(--paper-1);
+  box-shadow:inset 0 0 0 1px var(--line);
+  transition:background var(--t-fast), box-shadow var(--t-base) var(--ease-out);
+}
+.museum-plaque:hover, .museum-plaque:focus-visible {
+  background:var(--paper-2); box-shadow:inset 0 0 0 1px var(--accent);
+}
+.plaque-emblem { width:0.875rem; height:1rem; stroke:var(--accent); stroke-width:1.6; flex-shrink:0; }
+.plaque-emblem .emblem-star { stroke:var(--text-1); }
+.plaque-title { font:500 0.6875rem/1.2 var(--font-body); color:var(--text-1); white-space:nowrap; }
+.plaque-cta {
+  display:inline-flex; align-items:center; gap:0.25rem;
+  padding-left:0.4375rem; border-left:1px solid var(--line);
+  font-size:0.65625rem; color:var(--accent); white-space:nowrap;
+}
+.plaque-cta .site-icon { width:0.75rem; height:0.75rem; transition:transform var(--t-base) var(--ease-out); }
+.museum-plaque:hover .plaque-cta .site-icon { transform:translate(2px,-2px); }
+
+/* ---------- Message: compact ruled stationery ---------- */
+.digest-msg .block-head { margin-bottom:0.875rem; }
+.stationery-wrap { position:relative; }
+.stationery-wrap::after {
+  content:''; position:absolute; left:0; right:0; bottom:0; height:2px; background:var(--accent);
+  transform:scaleX(0); transform-origin:left; transition:transform var(--t-slow) var(--ease-out);
+}
+.stationery-wrap:focus-within::after { transform:scaleX(1); }
+.msg-text {
+  display:block; width:100%; height:calc(var(--msg-row-h) * 3 + 2px); resize:none; padding:0 0.9375rem;
+  border:0; border-block:1px solid var(--line-strong); border-radius:0;
+  background-color:var(--paper-1);
+  background-image:repeating-linear-gradient(to bottom, transparent 0, transparent calc(var(--msg-row-h) - 1px), var(--line) calc(var(--msg-row-h) - 1px), var(--line) var(--msg-row-h));
+  background-position:0 0;
+  background-attachment:local;
+  color:var(--text-1); font:0.75rem/var(--msg-row-h) var(--font-body);
+}
+.msg-text::placeholder { color:var(--text-3); }
+.msg-text:focus { outline:none; }
+.msg-text[aria-invalid="true"] { border-bottom-color:var(--accent); }
+.hp-field { position:absolute; left:-9999px; width:1px; height:1px; opacity:0; }
+.msg-row {
+  display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:0.6875rem;
+  margin-top:0.6875rem;
+}
+.msg-count { color:var(--text-3); font-size:0.625rem; letter-spacing:.06em; font-variant-numeric:tabular-nums; }
+.msg-hint { min-width:0; color:var(--text-2); font-size:0.625rem; text-align:right; }
+.msg-send { min-height:2rem; padding:0 1rem; font-size:0.71875rem; overflow:hidden; }
+.msg-send-label { min-width:3em; text-align:center; }
+.msg-plane { width:0.84375rem; height:0.84375rem; transition:transform var(--t-base) var(--ease-out); }
+.msg-send:hover .msg-plane { transform:translate(2px,-2px); }
+.msg-send.is-launching .msg-plane { animation:message-plane-takeoff .8s cubic-bezier(.4,0,.2,1); }
+@keyframes message-plane-takeoff {
+  0% { transform:translate(0,0); opacity:1; }
+  42% { transform:translate(20px,-16px) rotate(-10deg); opacity:0; }
+  43% { transform:translate(-16px,12px) rotate(-10deg); opacity:0; }
+  100% { transform:translate(0,0); opacity:1; }
+}
+
+/* ---------- Responsive ---------- */
+@media (min-width:1000px) and (min-aspect-ratio:183/100) {
+  .log-trail > li:nth-child(n+4) { display:none; }
+}
+@media (min-width:1000px) and (min-aspect-ratio:179/100) and (max-aspect-ratio:182/100) {
+  .log-trail > li:nth-child(n+5) { display:none; }
+}
+@media (min-width:1000px) and (max-height:560px) {
+  .digest { padding-block:var(--s-3); }
+  .log-trail { display:none; }
+  .msg-text { height:calc(var(--msg-row-h) * 2 + 2px); }
+}
+@media (max-width:999px) {
+  .wordmark > span { font-size:clamp(30px,4.5vw,44px); }
+  .wordmark > em { font-size:clamp(100px,17vw,156px); }
+  .hero-topline { font-size:12px; }
+  .hero-description { font-size:14px; }
+  .hero-link { font-size:13px; }
+  .digest { min-height:0; padding-block:var(--s-8); --msg-row-h:28px; }
+  .digest-grid {
+    grid-template-columns:minmax(0,1fr); grid-template-rows:none;
+    grid-template-areas:"log" "gallery" "msg";
+  }
+  .digest-gallery { margin-top:var(--s-7); }
+  .digest-msg { margin-top:var(--s-7); }
+  .gallery-waterfall-stage { flex:none; height:520px; min-height:0; }
+  .block-head h2 { font-size:21px; }
+  .block-meta, .block-link { font-size:12px; }
+  .log-feature-date .date-log { font-size:21px; }
+  .log-excerpt { font-size:13.5px; }
+  .log-trail > li:nth-child(n+4) { display:none; }
+  .trail-row { min-height:40px; }
+  .trail-row .date-log { font-size:12px; }
+  .trail-text { font-size:13px; }
+  .msg-count, .msg-hint { font-size:12px; }
+}
+@media (max-width:759px) {
+  .hero { min-height:520px; height:100svh; }
+  .hero-frame { padding-bottom:var(--s-8); }
+  .wordmark > em { font-size:clamp(100px,29vw,148px); }
+  .wordmark > span { font-size:34px; }
+  .hero-description { max-width:22em; font-size:14px; }
+  .digest { padding-block:var(--s-7); --msg-row-h:32px; }
+  .block-head { margin-bottom:var(--s-4); flex-wrap:wrap; row-gap:var(--s-3); }
+  .gallery-waterfall-stage { height:440px; }
+  .museum-plaque { width:100%; justify-content:space-between; min-height:44px; padding:var(--s-2) var(--s-4); }
+  .plaque-title, .plaque-cta { font-size:12.5px; }
+  .plaque-cta { margin-left:auto; }
+  .msg-text { height:98px; padding:0 15px; font-size:16px; }
+  .msg-send { min-height:40px; padding:0 18px; font-size:13px; }
+}
+@media (max-width:380px) {
+  .wordmark > em { font-size:96px; }
+  .block-meta { display:none; }
+}

@@ -1,0 +1,119 @@
+/* Application entry: boot theme & language, wire shell, manage section routing. */
+import { state, SECTIONS, readStored } from './core/state.js';
+import { detectLang } from './core/i18n.js';
+import { sectionFromLocation, setNavigator, writeHistory } from './core/router.js';
+import { applyTheme, toggleTheme, updateLamp } from './core/theme.js';
+import { motionAllowed } from './core/dom.js';
+import { initHeader, syncActiveNav, syncHeaderSurface, syncShellCopy } from './components/header.js';
+import { initLangMenu } from './components/lang-menu.js';
+import { initMobileMenu } from './components/mobile-menu.js';
+import { closeActiveOverlay } from './components/overlay.js';
+import { initAmbientMotion } from './motion/ambient.js';
+import { revealAll } from './motion/reveal.js';
+import { renderHome } from './views/home.js';
+import { renderPatchlog } from './views/patchlog.js';
+import { renderGallery } from './views/gallery.js';
+import { renderProjects } from './views/projects.js';
+import { renderTools } from './views/tools.js';
+import { renderDownloads } from './views/downloads.js';
+
+const stage = document.getElementById('stage');
+let currentView = null;
+let mobileMenu = null;
+let langMenu = null;
+
+function mountSection(section, { replace = false, data = null, animate = false } = {}) {
+  const target = SECTIONS.includes(section) ? section : 'about';
+  const changed = target !== state.section;
+  const epoch = ++state.renderEpoch;
+
+  closeActiveOverlay(false);
+  mobileMenu?.close();
+  langMenu?.close();
+
+  const render = () => {
+    currentView?.destroy?.();
+    currentView = null;
+    state.section = target;
+    document.documentElement.dataset.section = target;
+    writeHistory(target, { replace, data });
+    syncActiveNav();
+    if (changed) window.scrollTo({ top: 0, behavior: 'instant' });
+    currentView = target === 'about'
+      ? renderHome(stage, epoch)
+      : target === 'patchlog'
+        ? renderPatchlog(stage, data)
+        : target === 'gallery'
+          ? renderGallery(stage)
+          : target === 'projects'
+            ? renderProjects(stage, data)
+            : target === 'tools'
+              ? renderTools(stage)
+              : renderDownloads(stage);
+    syncHeaderSurface();
+  };
+
+  if (animate && changed && motionAllowed() && document.startViewTransition) {
+    document.startViewTransition(render);
+  } else {
+    render();
+  }
+}
+
+function applyLanguage() {
+  document.documentElement.lang = state.lang;
+  syncShellCopy();
+  updateLamp();
+  langMenu?.sync();
+  currentView?.updateLang?.();
+}
+
+/* Boot */
+state.theme = readStored('theme') === 'day' ? 'day' : 'night';
+state.lang = detectLang(readStored('lang'), navigator.languages?.length ? navigator.languages : [navigator.language]);
+state.section = sectionFromLocation(location.pathname, location.hash);
+
+setNavigator((section, options = {}) => {
+  mountSection(section, { ...options, animate: options.animate ?? true });
+});
+
+applyTheme();
+initHeader();
+mobileMenu = initMobileMenu();
+langMenu = initLangMenu(() => applyLanguage());
+
+document.getElementById('lamp')?.addEventListener('click', toggleTheme);
+
+/* Single click handler for every internal [data-nav] link. */
+document.addEventListener('click', event => {
+  const link = event.target.closest('a[data-nav]');
+  if (!link) return;
+  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
+  event.preventDefault();
+  const target = link.dataset.nav;
+  if (target === state.section) {
+    mobileMenu?.close();
+    window.scrollTo({ top: 0, behavior: motionAllowed() ? 'smooth' : 'instant' });
+    return;
+  }
+  mountSection(target, { animate: true });
+});
+
+window.addEventListener('popstate', event => {
+  const next = sectionFromLocation(location.pathname, location.hash);
+  mountSection(next, { replace: true, data: event.state || null, animate: false });
+});
+window.addEventListener('hashchange', () => {
+  const next = sectionFromLocation(location.pathname, location.hash);
+  mountSection(next, { replace: true, animate: false });
+});
+window.addEventListener('eytle:horror', () => {
+  revealAll(stage);
+});
+
+document.documentElement.lang = state.lang;
+syncShellCopy();
+updateLamp();
+langMenu.sync();
+mountSection(state.section, { replace: true, data: history.state || null, animate: false });
+initAmbientMotion();

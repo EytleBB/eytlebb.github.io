@@ -4,8 +4,11 @@
   const paths = Object.freeze({
     sun: 'M16 12a4 4 0 1 1-8 0 4 4 0 1 1 8 0Z M12 2v2 M12 20v2 M2 12h2 M20 12h2 M4.93 4.93l1.42 1.42 M17.65 17.65l1.42 1.42 M4.93 19.07l1.42-1.42 M17.65 6.35l1.42-1.42',
     moon: 'M20.5 13A8.5 8.5 0 0 1 11 3.5 8.5 8.5 0 1 0 20.5 13Z',
+    globe: 'M12 2a10 10 0 1 0 0 20 10 10 0 1 0 0-20Z M2 12h20 M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10Z',
+    'chevron-left': 'M15 6l-6 6 6 6',
     'chevron-right': 'M9 6l6 6-6 6',
     'chevron-down': 'M6 9l6 6 6-6',
+    'arrow-left': 'M20 12H4 M10 6l-6 6 6 6',
     'arrow-right': 'M4 12h16 M14 6l6 6-6 6',
     'arrow-down': 'M12 4v16 M6 14l6 6 6-6',
     'arrow-up-right': 'M6 18 18 6 M6 6h12v12',
@@ -15,6 +18,10 @@
     check: 'M5 12l4 4L19 6',
     retry: 'M20 7v5h-5 M20 12a8 8 0 1 0-2 5',
     close: 'M6 6l12 12 M6 18 18 6',
+    windows: 'M3 5.5 11 4.4V11.5H3V5.5Z M12.5 4.2 21 3V11.5H12.5V4.2Z M3 12.5H11V19.6L3 18.5V12.5Z M12.5 12.5H21V21L12.5 19.8V12.5Z',
+    android: 'M7 10v7a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1v-7H7Z M7 10a5 5 0 0 1 10 0 M9 4l1.2 2 M15 4l-1.2 2 M4 11v4 M20 11v4 M10 18v3 M14 18v3',
+    archive: 'M3 7h18v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V7Z M2 4h20v3H2V4Z M10 12h4',
+    cloud: 'M7 18h10a4 4 0 0 0 .9-7.9A5.5 5.5 0 0 0 7.2 8.7 3.8 3.8 0 0 0 7 18Z',
   });
   const instances = new Map();
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');

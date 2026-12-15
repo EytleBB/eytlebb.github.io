@@ -1,0 +1,424 @@
+/* Patch Log (/patchlog): original hierarchical year -> month -> monthly calendar archive + PatchFont modal reader.
+   Styled with the redesigned semantic tokens and proportional desktop rem scale. */
+
+.patchlog-body {
+  padding-top:var(--s-7);
+}
+
+.patchlog-surface {
+  border:1px solid var(--line);
+  border-radius:var(--r);
+  background:var(--paper-1);
+}
+
+.patch-toolbar {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  border-bottom:1px solid var(--line);
+}
+
+.patch-breadcrumb {
+  display:flex;
+  align-items:center;
+  flex-wrap:wrap;
+  gap:0.25rem;
+  min-height:2.75rem;
+  padding:0.25rem 1.25rem;
+  margin-right:auto;
+  font-size:0.75rem;
+}
+.patch-crumb {
+  min-height:2.25rem;
+  padding:0.25rem 0.375rem;
+  border-radius:var(--r);
+  color:var(--text-2);
+  transition:color var(--t-fast), background var(--t-fast);
+}
+.patch-crumb:hover,
+.patch-crumb:focus-visible {
+  color:var(--accent);
+  background:var(--feedback);
+}
+.patch-crumb-sep {
+  color:var(--text-3);
+  padding:0 0.125rem;
+}
+.patch-crumb-current {
+  padding:0.25rem 0.375rem;
+  color:var(--text-1);
+  font-weight:500;
+}
+
+.patch-latest {
+  display:inline-flex;
+  align-items:center;
+  gap:0.75rem;
+  min-height:2.75rem;
+  margin:0 1.25rem;
+  padding:0.5rem 0;
+  color:var(--accent);
+  font-size:0.75rem;
+  transition:color var(--t-fast);
+}
+.patch-latest time {
+  color:var(--text-2);
+  font-size:0.6875rem;
+  font-variant-numeric:tabular-nums;
+  transition:color var(--t-fast);
+}
+.patch-latest:hover,
+.patch-latest:focus-visible {
+  color:var(--accent-strong);
+}
+.patch-latest:hover time,
+.patch-latest:focus-visible time {
+  color:var(--text-1);
+}
+
+.patch-action {
+  min-height:2.75rem;
+  padding:0.5rem 0.9375rem;
+  border:1px solid var(--line-strong);
+  border-radius:var(--r);
+  background:transparent;
+  color:var(--text-1);
+  font-size:0.75rem;
+  transition:background var(--t-fast), border-color var(--t-fast);
+}
+.patch-action:hover,
+.patch-action:focus-visible {
+  background:var(--feedback);
+  border-color:var(--accent);
+}
+
+.patch-status {
+  padding:1.375rem 0;
+  color:var(--text-2);
+  font-size:0.8125rem;
+  line-height:1.8;
+}
+.patch-status .patch-action {
+  margin-top:0.875rem;
+}
+
+.patch-load-warning {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:0.75rem;
+  padding:0.75rem 1.25rem;
+  border-bottom:1px solid var(--line);
+  color:var(--text-2);
+  font-size:0.75rem;
+}
+
+.patch-level {
+  width:100%;
+  padding:clamp(1.25rem, 2.5vw, 1.875rem);
+}
+
+.patch-level-title {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:1rem;
+  margin-bottom:0.875rem;
+  color:var(--text-3);
+  font-size:0.6875rem;
+  letter-spacing:.12em;
+  text-transform:uppercase;
+}
+
+.patch-index-grid {
+  display:grid;
+  grid-template-columns:repeat(2, minmax(0, 1fr));
+  gap:1rem;
+}
+
+.patch-index-card {
+  display:grid;
+  grid-template-columns:minmax(0, 1fr) auto;
+  align-items:center;
+  gap:0.875rem;
+  min-height:5.625rem;
+  padding:0.875rem 1.125rem;
+  border:1px solid var(--line);
+  border-radius:var(--r);
+  background:var(--paper-0);
+  color:var(--text-1);
+  text-align:left;
+  transition:border-color var(--t-fast), background var(--t-fast), color var(--t-fast);
+}
+.patch-index-card:hover,
+.patch-index-card:focus-visible {
+  border-color:var(--accent);
+  background:var(--feedback);
+}
+.patch-index-copy {
+  display:flex;
+  flex-direction:column;
+  min-width:0;
+  gap:0.25rem;
+}
+.patch-index-main {
+  font-family:var(--font-display);
+  font-size:1.6875rem;
+  line-height:1.2;
+}
+.patch-index-meta {
+  color:var(--text-3);
+  font-size:0.6875rem;
+  line-height:1.6;
+}
+.patch-index-arrow {
+  display:flex;
+  align-items:center;
+  color:var(--text-3);
+  transition:color var(--t-fast), transform var(--t-base) var(--ease-out);
+}
+.patch-index-arrow .site-icon {
+  width:1rem;
+  height:1rem;
+}
+.patch-index-card:hover .patch-index-arrow,
+.patch-index-card:focus-visible .patch-index-arrow {
+  color:var(--accent);
+  transform:translateX(2px);
+}
+
+.patch-calendar-card {
+  min-width:0;
+  border:1px solid var(--line);
+  border-radius:var(--r);
+  background:var(--paper-0);
+}
+.patch-calendar-bar {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:0.875rem;
+  min-height:3.25rem;
+  padding:0.25rem 0.625rem;
+  border-bottom:1px solid var(--line);
+  color:var(--text-3);
+  font-size:0.6875rem;
+  letter-spacing:.08em;
+}
+.patch-month-step {
+  display:grid;
+  place-items:center;
+  flex-shrink:0;
+  width:2.75rem;
+  height:2.75rem;
+  color:var(--text-1);
+  font-size:1.25rem;
+  transition:background var(--t-fast), color var(--t-fast);
+}
+.patch-month-step:enabled:hover,
+.patch-month-step:enabled:focus-visible {
+  background:var(--feedback);
+  color:var(--accent);
+}
+.patch-month-step:disabled {
+  opacity:.25;
+  cursor:default;
+}
+.patch-calendar-legend {
+  display:flex;
+  align-items:center;
+  gap:0.4375rem;
+  letter-spacing:.02em;
+}
+.patch-calendar-legend i {
+  width:0.5625rem;
+  height:0.5625rem;
+  border:1px solid var(--accent);
+  border-radius:var(--r);
+}
+
+.cal-wrap {
+  width:100%;
+  padding:1.125rem;
+}
+.cal-grid {
+  display:grid;
+  grid-template-columns:repeat(7, minmax(0, 1fr));
+  gap:0.375rem;
+  width:100%;
+}
+.cal-head {
+  padding-bottom:0.25rem;
+  color:var(--text-3);
+  font-size:0.6875rem;
+  text-align:center;
+  letter-spacing:.04em;
+}
+.cal-day {
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  min-height:2.75rem;
+  height:3.125rem;
+  border:1px solid transparent;
+  border-radius:var(--r);
+  background:transparent;
+  color:var(--text-2);
+  font-size:0.8125rem;
+  font-variant-numeric:tabular-nums;
+}
+.cal-blank {
+  border:0;
+}
+.cal-day-future {
+  color:var(--text-3);
+  opacity:.5;
+}
+.cal-day-today {
+  border-color:var(--line-strong);
+}
+.cal-day-entry {
+  border-color:var(--accent);
+  color:var(--accent);
+  font-family:var(--font-log);
+  transition:background var(--t-fast), border-color var(--t-fast);
+}
+.cal-day-entry:hover,
+.cal-day-entry:focus-visible {
+  background:var(--feedback);
+  border-color:var(--accent-strong);
+}
+.cal-day-active,
+.cal-day-active:hover,
+.cal-day-active:focus-visible {
+  background:var(--accent);
+  border-color:var(--accent);
+  color:var(--on-accent);
+}
+
+/* Modal Patch Reader (.reader) */
+.reader {
+  display:flex;
+  flex-direction:column;
+  width:100%;
+  max-width:47.5rem;
+  height:min(45rem, calc(100svh - 6.5rem));
+  max-height:calc(100svh - 6.5rem);
+  overflow:hidden;
+  border:1px solid var(--line);
+  border-top:2px solid var(--accent);
+  border-radius:var(--r);
+  background:var(--paper-0);
+}
+.r-header {
+  display:flex;
+  flex-shrink:0;
+  align-items:center;
+  justify-content:space-between;
+  gap:1.125rem;
+  padding:1.375rem 2.75rem;
+  border-bottom:1px solid var(--line);
+}
+.r-date {
+  font-family:var(--font-log);
+  font-size:1rem;
+  color:var(--accent);
+  letter-spacing:.04em;
+}
+.r-position {
+  color:var(--text-3);
+  font-size:0.75rem;
+  font-variant-numeric:tabular-nums;
+}
+.r-scroll {
+  flex:1;
+  min-height:0;
+  overflow-y:auto;
+  overflow-anchor:none;
+  overscroll-behavior:contain;
+  scrollbar-width:thin;
+  scrollbar-gutter:stable;
+  padding:1.625rem 2.75rem 2.125rem;
+}
+.r-scroll:focus-visible {
+  outline-offset:-3px;
+}
+.r-body {
+  margin:0;
+  font-family:var(--font-log);
+  font-size:0.96875rem;
+  line-height:2.1;
+  color:var(--text-1);
+  opacity:.95;
+  white-space:pre-wrap;
+  overflow-wrap:anywhere;
+  tab-size:4;
+}
+.r-status {
+  color:var(--text-2);
+  font-size:0.8125rem;
+  line-height:1.8;
+}
+.r-status:empty {
+  display:none;
+}
+.r-retry {
+  margin-top:1rem;
+}
+.r-nav {
+  display:grid;
+  grid-template-columns:minmax(0, 1fr) minmax(0, 1fr);
+  flex-shrink:0;
+  border-top:1px solid var(--line);
+}
+.r-step {
+  display:flex;
+  flex-direction:column;
+  align-items:flex-start;
+  gap:0.4375rem;
+  min-width:0;
+  min-height:4.5rem;
+  padding:0.9375rem 1.5rem;
+  border:0;
+  background:transparent;
+  color:var(--text-1);
+  font-size:0.75rem;
+  text-align:left;
+  transition:background var(--t-fast), color var(--t-fast);
+}
+.r-step + .r-step {
+  align-items:flex-end;
+  text-align:right;
+  border-left:1px solid var(--line);
+}
+.r-step time {
+  color:var(--text-2);
+  font-size:0.6875rem;
+  font-variant-numeric:tabular-nums;
+}
+.r-step:enabled:hover,
+.r-step:enabled:focus-visible {
+  background:var(--feedback);
+  color:var(--accent);
+}
+.r-step:disabled {
+  opacity:.38;
+  cursor:default;
+}
+
+@media (max-width:759px) {
+  .patchlog-body { padding-top:var(--s-6); }
+  .patch-index-grid { grid-template-columns:minmax(0, 1fr); }
+  .patch-breadcrumb { padding:4px 12px; font-size:12px; }
+  .patch-latest { margin:0 12px; font-size:12px; }
+  .patch-level { padding:16px; }
+  .patch-index-card { min-height:76px; padding:12px 14px; }
+  .patch-index-main { font-size:22px; }
+  .cal-wrap { padding:12px; }
+  .cal-day { min-height:40px; height:42px; font-size:13px; }
+  .reader { height:min(680px, calc(100svh - 92px)); max-height:calc(100svh - 92px); }
+  .r-header { padding:16px 18px; }
+  .r-scroll { padding:18px 18px 24px; }
+  .r-body { font-size:15px; line-height:1.95; }
+  .r-step { padding:12px 14px; min-height:64px; font-size:12px; }
+}

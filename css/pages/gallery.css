@@ -1,0 +1,42 @@
+/* Exhibition (/gallery): fallback CSS-column masonry grid matching legacy behavior. */
+
+.gallery-body {
+  padding-top:var(--s-7);
+}
+
+.gallery-masonry {
+  display:block;
+  columns:3 240px;
+  column-gap:1.375rem;
+}
+
+.gallery-masonry img {
+  width:100%;
+  height:auto;
+  aspect-ratio:var(--gallery-ratio, 1);
+  object-fit:contain;
+  margin:0 0 1.375rem;
+  border:1px solid var(--line);
+  border-radius:var(--r);
+  background:var(--paper-1);
+  break-inside:avoid;
+  display:block;
+  cursor:zoom-in;
+  transition:border-color var(--t-fast);
+}
+
+.gallery-masonry img:hover,
+.gallery-masonry img:focus-visible {
+  border-color:var(--accent);
+}
+
+.gallery-masonry img:focus-visible {
+  outline:2px solid var(--accent);
+  outline-offset:3px;
+}
+
+@media (max-width:759px) {
+  .gallery-body { padding-top:var(--s-6); }
+  .gallery-masonry { columns:2 140px; column-gap:12px; }
+  .gallery-masonry img { margin-bottom:12px; }
+}
