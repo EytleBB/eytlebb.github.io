@@ -566,6 +566,120 @@ class MuseumGuestbookHTTPTests(unittest.TestCase):
             self.assertIn("display_votes", {row[1] for row in db.execute("PRAGMA table_info(names)")})
         api.Guestbook(replace(self.config, db=old))  # Reopening is idempotent.
 
+    def test_admin_gallery_upload_reorder_delete_and_overview(self):
+        from io import BytesIO
+        from PIL import Image
+
+        self.service.create_admin(None, "owner", "strong-owner-password")
+        admin = AdminClient(self)
+        self.assertEqual(admin.request("GET", "/overview")[0], 401)
+        self.assertEqual(admin.request("GET", "/gallery")[0], 401)
+        self.assertEqual(admin.login()[0], 200)
+
+        # Create a small valid PNG in memory
+        buf = BytesIO()
+        Image.new("RGB", (64, 48), (220, 160, 80)).save(buf, format="PNG")
+        png_bytes = buf.getvalue()
+
+        # Unauthenticated or bad CSRF upload is rejected
+        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
+        conn.request("POST", api.API + "/admin/gallery/upload", png_bytes, {
+            "Host": self.host, "Origin": self.origin, "X-Real-IP": "192.0.2.55",
+            "Cookie": admin.cookie, "Content-Type": "image/png", "X-CSRF-Token": "0" * 64,
+        })
+        self.assertEqual(conn.getresponse().status, 403)
+        conn.close()
+
+        # Corrupt bytes rejected
+        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
+        conn.request("POST", api.API + "/admin/gallery/upload", b"not-an-image", {
+            "Host": self.host, "Origin": self.origin, "X-Real-IP": "192.0.2.55",
+            "Cookie": admin.cookie, "Content-Type": "image/png", "X-CSRF-Token": admin.csrf,
+        })
+        self.assertEqual(conn.getresponse().status, 400)
+        conn.close()
+
+        # Valid upload creates 0x0003.png, WebP preview, and updates both indexes
+        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
+        conn.request("POST", api.API + "/admin/gallery/upload", png_bytes, {
+            "Host": self.host, "Origin": self.origin, "X-Real-IP": "192.0.2.55",
+            "Cookie": admin.cookie, "Content-Type": "image/png", "X-CSRF-Token": admin.csrf,
+        })
+        resp = conn.getresponse()
+        uploaded = json.loads(resp.read())
+        conn.close()
+        self.assertEqual(resp.status, 200)
+        new_id = uploaded["artwork"]["id"]
+        self.assertEqual(new_id, "0x0003.png")
+        self.assertTrue((self.public / "images/gallery" / new_id).is_file())
+        self.assertTrue((self.public / "images/gallery-preview/0x0003.webp").is_file())
+        manifest = json.loads((self.public / "images/gallery-preview/index.json").read_text())
+        self.assertEqual(manifest["items"][new_id]["width"], 64)
+        self.assertEqual(manifest["items"][new_id]["height"], 48)
+
+        # Reorder rejects invalid permutation and accepts valid permutation
+        self.assertEqual(admin.request("POST", "/gallery/reorder", {"order": [A, B]})[0], 400)
+        self.assertEqual(admin.request("POST", "/gallery/reorder", {"order": [new_id, B, A]})[0], 200)
+        self.assertEqual(json.loads((self.public / "images/gallery/index.json").read_text()), [new_id, B, A])
+
+        # Gallery list preserves exhibition order
+        status, gdata, _ = admin.request("GET", "/gallery")
+        self.assertEqual(status, 200)
+        self.assertEqual([item["id"] for item in gdata["artworks"]], [new_id, B, A])
+
+        # Delete cleans up files, indexes, and DB records
+        self.client.write("names", "Temp name", artwork=new_id)
+        self.assertEqual(admin.request("POST", f"/gallery/{new_id}/delete", {})[0], 200)
+        self.assertFalse((self.public / "images/gallery" / new_id).exists())
+        self.assertFalse((self.public / "images/gallery-preview/0x0003.webp").exists())
+        self.assertEqual(self.client.request("GET", f"/artworks/{new_id}")[0], 404)
+        # Cannot delete last remaining artwork
+        self.assertEqual(admin.request("POST", f"/gallery/{B}/delete", {})[0], 200)
+        self.assertEqual(admin.request("POST", f"/gallery/{A}/delete", {})[0], 409)
+
+        status, overview, _ = admin.request("GET", "/overview")
+        self.assertEqual(status, 200)
+        self.assertEqual(overview["gallery"]["totalArtworks"], 1)
+
+    def test_admin_patchlog_crud_rename_and_csp_hygiene(self):
+        self.service.create_admin(None, "owner", "strong-owner-password")
+        admin = AdminClient(self)
+        self.assertEqual(admin.request("GET", "/logs")[0], 401)
+        self.assertEqual(admin.login()[0], 200)
+
+        # Create preserves leading indentation and updates logs/index.json newest-first
+        body_a = "        第一段内容\n\n        第二段内容"
+        self.assertEqual(admin.request("POST", "/logs", {"date": "2026-05-10", "content": body_a, "mode": "create"})[0], 200)
+        self.assertEqual(admin.request("POST", "/logs", {"date": "2026-05-10", "content": "dup", "mode": "create"})[0], 409)
+        self.assertEqual(admin.request("POST", "/logs", {"date": "2026-06-01", "content": "较新的日志", "mode": "create"})[0], 200)
+        self.assertEqual(admin.request("POST", "/logs", {"date": "2026-99-99", "content": "bad", "mode": "create"})[0], 400)
+
+        self.assertEqual(json.loads((self.public / "logs/index.json").read_text()), ["2026-06-01", "2026-05-10"])
+        status, read_res, _ = admin.request("GET", "/logs/2026-05-10")
+        self.assertEqual(status, 200)
+        self.assertTrue(read_res["content"].startswith("        第一段内容"))
+
+        # Edit, rename, delete
+        self.assertEqual(admin.request("POST", "/logs", {"date": "2026-05-10", "content": "        更新后的内容", "mode": "save"})[0], 200)
+        self.assertEqual(admin.request("POST", "/logs/2026-05-10/rename", {"newDate": "2026-06-01"})[0], 409)
+        self.assertEqual(admin.request("POST", "/logs/2026-05-10/rename", {"newDate": "2026-05-12"})[0], 200)
+        self.assertEqual(json.loads((self.public / "logs/index.json").read_text()), ["2026-06-01", "2026-05-12"])
+        self.assertEqual(admin.request("POST", "/logs/2026-06-01/delete", {})[0], 200)
+        self.assertEqual(json.loads((self.public / "logs/index.json").read_text()), ["2026-05-12"])
+
+        # Static dev endpoint serves /logs/index.json and /museum-admin
+        (self.public / "museum-admin.html").write_text("<!doctype html><title>admin</title>")
+        self.assertEqual(self.client.request("GET", "/logs/index.json", full_path=True)[0], 200)
+        self.assertEqual(self.client.request("GET", "/museum-admin", full_path=True)[0], 200)
+
+        # Verify actual museum-admin.html has no inline scripts/styles/handlers violating strict CSP
+        admin_html = (Path(__file__).resolve().parents[1] / "museum-admin.html").read_text(encoding="utf-8")
+        self.assertNotIn("onclick=", admin_html.lower())
+        self.assertNotIn("onchange=", admin_html.lower())
+        self.assertNotIn("<style", admin_html.lower())
+        self.assertNotIn("style=", admin_html.lower())
+        self.assertNotIn("https://", admin_html.lower())
+
 
 if __name__ == "__main__":
     unittest.main()

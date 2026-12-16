@@ -1,51 +1,482 @@
 <!doctype html>
-<html lang="zh-CN" data-horror-surface="admin">
+<html lang="zh-CN" class="dark" data-horror-surface="admin">
 <head>
   <script src="js/site-horror-state.js?v=aftereffects-20261003"></script>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="referrer" content="no-referrer">
-  <title>图画展览会 · 管理后台</title>
-  <link rel="stylesheet" href="css/museum-admin.css?v=1">
-  <script src="js/museum-admin.js?v=1" defer></script>
+  <title>Eytle Admin · 内容管理后台</title>
+  <link rel="stylesheet" href="css/museum-admin.css?v=ember-20261216">
   <link rel="stylesheet" href="css/site-horror.css?v=horror-intensity-20261003" />
+  <script src="js/museum-admin.js?v=ember-20261216" defer></script>
 </head>
 <body>
-  <header class="topbar">
-    <div><span class="mark">EY</span><span class="kicker">图画展览会</span><h1>内容管理</h1></div>
-    <div class="account"><span id="identity"></span><button id="logout" type="button" hidden>退出登录</button></div>
-  </header>
-  <main>
-    <p id="notice" role="status" aria-live="polite"></p>
-    <section id="login-view" class="login-card" hidden>
-      <p class="eyebrow">管理员入口</p><h2>登录展览会后台</h2>
-      <form id="login-form">
-        <label>账号<input name="username" autocomplete="username" required maxlength="32"></label>
-        <label>密码<input name="password" type="password" autocomplete="current-password" required></label>
-        <button type="submit">登录</button>
+  <p id="notice" class="sr-notice" role="status" aria-live="polite"></p>
+
+  <!-- LOGIN VIEW (id="login-view" preserved for site-horror admin detection) -->
+  <section id="login-view" class="login-stage" hidden>
+    <div class="login-ambient" aria-hidden="true"></div>
+    <div class="ember-card login-card">
+      <div class="login-brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+            <rect x="4.2" y="7.6" width="6.3" height="12.2" rx="3.15" transform="rotate(-34 7.35 13.7)" fill="currentColor" />
+            <rect x="12.7" y="4.2" width="6.3" height="12.2" rx="3.15" transform="rotate(-34 15.85 10.3)" fill="currentColor" />
+          </svg>
+        </span>
+        <span class="login-brand-name">Eytle</span>
+        <span class="ember-mono-pill">Admin</span>
+      </div>
+      <h1 class="login-title">登录管理后台</h1>
+      <p class="login-sub">图画展览会图片、取名评论与斑驳日志编辑器</p>
+      <p id="login-error" class="login-error" role="alert" hidden></p>
+      <form id="login-form" class="login-form">
+        <label class="field-label">
+          <span>管理员账号</span>
+          <input class="ember-recessed field-input" name="username" autocomplete="username" placeholder="输入账号名" required maxlength="32">
+        </label>
+        <label class="field-label">
+          <span>登录密码</span>
+          <input class="ember-recessed field-input" name="password" type="password" autocomplete="current-password" placeholder="••••••••••••" required>
+        </label>
+        <button id="login-submit" type="submit" class="ember-scan-btn login-submit">进入管理台</button>
       </form>
-    </section>
-    <section id="app-view" hidden>
-      <nav class="tabs" aria-label="管理区域">
-        <button type="button" data-tab="artworks" class="active">画作与内容</button>
-        <button type="button" data-tab="audit">操作记录</button>
-        <button type="button" data-tab="users" id="users-tab" hidden>管理员账号</button>
-      </nav>
-      <section id="artworks-view" class="workspace">
-        <aside class="artworks-panel">
-          <label class="search">查找画作<input id="artwork-search" type="search" placeholder="输入画作编号或名字"></label>
-          <div id="artwork-list" class="artwork-list"></div>
-        </aside>
-        <div id="detail-panel" class="detail-panel"><p class="empty">选择一幅画查看名字和评论。</p></div>
-      </section>
-      <section id="audit-view" class="subview" hidden><div class="section-head"><h2>操作记录</h2><button id="audit-refresh" type="button">刷新</button></div><div id="audit-list"></div><button id="audit-more" type="button" hidden>加载更多</button></section>
-      <section id="users-view" class="subview" hidden><div class="section-head"><h2>管理员账号</h2></div>
-        <form id="create-user" class="user-form"><label>新账号<input name="username" required pattern="[a-z][a-z0-9_-]{2,31}" autocomplete="off"></label><label>初始密码（至少 12 位）<input name="password" type="password" minlength="12" required autocomplete="new-password"></label><button type="submit">创建管理员</button></form>
-        <div id="user-list"></div>
-      </section>
-    </section>
-  </main>
-  <dialog id="edit-dialog"><form id="edit-form" method="dialog"><h2 id="edit-heading"></h2><label id="edit-label"></label><div class="dialog-actions"><button type="button" id="edit-cancel" class="secondary">取消</button><button type="submit">保存</button></div></form></dialog>
+    </div>
+  </section>
+
+  <!-- AUTHENTICATED EMBER OBSIDIAN SHELL -->
+  <div id="app-view" class="app-shell" hidden>
+    <div id="mobile-backdrop" class="mobile-backdrop" hidden></div>
+
+    <!-- LEFT SIDEBAR -->
+    <aside id="desktop-sidebar" class="sidebar" aria-label="侧边导航">
+      <div class="sidebar-header">
+        <button type="button" id="brand-home-btn" class="brand-btn" title="返回概览">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" class="brand-svg" aria-hidden="true">
+            <rect x="4.2" y="7.6" width="6.3" height="12.2" rx="3.15" transform="rotate(-34 7.35 13.7)" fill="currentColor" />
+            <rect x="12.7" y="4.2" width="6.3" height="12.2" rx="3.15" transform="rotate(-34 15.85 10.3)" fill="currentColor" />
+          </svg>
+          <span class="sidebar-hide-on-collapse brand-text">Eytle</span>
+        </button>
+        <button id="sidebar-toggle-btn" type="button" class="icon-btn" title="折叠侧边栏" aria-label="折叠侧边栏">
+          <svg width="16" height="16" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="2.25" y="2.75" width="13.5" height="12.5" rx="2.6" />
+            <line x1="6.75" y1="2.75" x2="6.75" y2="15.25" />
+          </svg>
+        </button>
+      </div>
+
+      <!-- Command Palette Trigger -->
+      <div class="sidebar-search-wrap">
+        <button id="open-cmd-btn" type="button" class="ember-search sidebar-center-on-collapse cmd-trigger" title="快速搜索与跳转 (Ctrl+K)">
+          <span class="cmd-trigger-left">
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="7.2" cy="7.2" r="4.8" />
+              <line x1="10.8" y1="10.8" x2="14" y2="14" />
+            </svg>
+            <span class="sidebar-hide-on-collapse">快速跳转</span>
+          </span>
+          <span class="sidebar-hide-on-collapse kbd-group">
+            <kbd class="ember-kbd">⌘</kbd>
+            <kbd class="ember-kbd">K</kbd>
+          </span>
+        </button>
+      </div>
+
+      <div class="sidebar-divider"></div>
+
+      <div class="sidebar-scroll">
+        <div class="nav-group">
+          <div class="sidebar-hide-on-collapse nav-section-label">导航</div>
+          <nav class="nav-list" aria-label="主导航">
+            <button type="button" data-tab="overview" class="nav-item nav-pill-active sidebar-center-on-collapse">
+              <span class="nav-item-main">
+                <svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                  <rect x="2" y="2" width="5" height="5" rx="1.2" />
+                  <rect x="9" y="2" width="5" height="5" rx="1.2" />
+                  <rect x="2" y="9" width="5" height="5" rx="1.2" />
+                  <rect x="9" y="9" width="5" height="5" rx="1.2" />
+                </svg>
+                <span class="sidebar-hide-on-collapse">概览</span>
+              </span>
+            </button>
+
+            <button type="button" data-tab="artworks" class="nav-item sidebar-center-on-collapse">
+              <span class="nav-item-main">
+                <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M8 2.2 2.2 5.2 8 8.2l5.8-3L8 2.2Z" />
+                  <path d="m2.2 8.2 5.8 3 5.8-3" />
+                  <path d="m2.2 11.1 5.8 3 5.8-3" />
+                </svg>
+                <span class="sidebar-hide-on-collapse">取名与评论</span>
+              </span>
+              <span id="nav-count-artworks" class="sidebar-hide-on-collapse nav-count tabular-nums">0</span>
+            </button>
+
+            <button type="button" data-tab="gallery" class="nav-item sidebar-center-on-collapse">
+              <span class="nav-item-main">
+                <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect x="2" y="2.5" width="12" height="11" rx="2" />
+                  <circle cx="5.8" cy="6.2" r="1.1" />
+                  <path d="m2.5 11.5 3.1-3 2.4 2.2 2.6-2.8 3.4 3.6" />
+                </svg>
+                <span class="sidebar-hide-on-collapse">图片与排序</span>
+              </span>
+              <span id="nav-count-gallery" class="sidebar-hide-on-collapse nav-count tabular-nums">0</span>
+            </button>
+
+            <button type="button" data-tab="logs" class="nav-item sidebar-center-on-collapse">
+              <span class="nav-item-main">
+                <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M3.5 2.4h9v11.2l-1.5-1.1-1.5 1.1L8 12.5l-1.5 1.1L5 12.5l-1.5 1.1V2.4Z" />
+                  <line x1="5.8" y1="5.7" x2="10.2" y2="5.7" />
+                  <line x1="5.8" y1="8.4" x2="8.8" y2="8.4" />
+                </svg>
+                <span class="sidebar-hide-on-collapse">斑驳日志</span>
+              </span>
+              <span id="nav-count-logs" class="sidebar-hide-on-collapse nav-count tabular-nums">0</span>
+            </button>
+
+            <button type="button" data-tab="audit" class="nav-item sidebar-center-on-collapse">
+              <span class="nav-item-main">
+                <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M2.5 12.8h11" />
+                  <path d="m3.2 9.8 3-3.1 2.4 2 4.1-4.5" />
+                  <path d="M10.4 4.2h2.3v2.3" />
+                </svg>
+                <span class="sidebar-hide-on-collapse">操作记录</span>
+              </span>
+            </button>
+
+            <button type="button" data-tab="users" id="users-tab" class="nav-item sidebar-center-on-collapse" hidden>
+              <span class="nav-item-main">
+                <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <circle cx="6.2" cy="5.4" r="2.3" />
+                  <path d="M2 13.1c.4-2.1 2-3.4 4.2-3.4s3.8 1.3 4.2 3.4" />
+                  <path d="M10.7 3.5a2 2 0 0 1 0 3.8" />
+                  <path d="M11.8 9.9c1.5.3 2.5 1.4 2.8 3.2" />
+                </svg>
+                <span class="sidebar-hide-on-collapse">管理员账号</span>
+              </span>
+            </button>
+          </nav>
+        </div>
+
+        <div class="sidebar-divider-full"></div>
+
+        <!-- Status Legend (Ember glowing dots) -->
+        <div class="nav-group">
+          <div class="sidebar-hide-on-collapse nav-section-head">
+            <span class="nav-section-label">状态指标</span>
+          </div>
+          <div id="sidebar-metrics-list" class="metrics-list"></div>
+        </div>
+      </div>
+
+      <!-- Sidebar Footer: Account & Logout -->
+      <div class="sidebar-footer">
+        <div class="account-pill sidebar-center-on-collapse">
+          <span class="ember-dot dot-emerald shrink-0"></span>
+          <span id="identity" class="sidebar-hide-on-collapse account-name"></span>
+        </div>
+        <button id="logout" type="button" class="ember-btn-ghost sidebar-center-on-collapse logout-btn" title="退出登录">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M6.5 2.5H4a1.5 1.5 0 0 0-1.5 1.5v8A1.5 1.5 0 0 0 4 13.5h2.5" />
+            <path d="M10.5 11 13.5 8l-3-3" />
+            <line x1="13.2" y1="8" x2="6" y2="8" />
+          </svg>
+          <span class="sidebar-hide-on-collapse">退出登录</span>
+        </button>
+      </div>
+    </aside>
+
+    <!-- MAIN CONTENT -->
+    <div class="main-wrap">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button id="mobile-menu-btn" type="button" class="icon-btn mobile-only" aria-label="打开导航">
+            <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
+              <line x1="3" y1="5" x2="15" y2="5" />
+              <line x1="3" y1="9" x2="15" y2="9" />
+              <line x1="3" y1="13" x2="15" y2="13" />
+            </svg>
+          </button>
+          <div id="topbar-breadcrumb" class="breadcrumb"></div>
+        </div>
+        <div class="topbar-right">
+          <a href="/" target="_blank" rel="noopener" class="ember-chip-btn" title="在新标签页打开网站前台">
+            <span>网站前台</span>
+            <span aria-hidden="true">↗</span>
+          </a>
+          <a href="/museum" target="_blank" rel="noopener" class="ember-chip-btn" title="打开 3D 图画展览会">
+            <span>3D 展馆</span>
+            <span aria-hidden="true">↗</span>
+          </a>
+        </div>
+      </header>
+
+      <main class="main-viewport">
+        <!-- VIEW: OVERVIEW -->
+        <section id="overview-view" class="view-section view-animate"></section>
+
+        <!-- VIEW: ARTWORKS (Names & Comments) -->
+        <section id="artworks-view" class="view-section view-animate" hidden>
+          <div class="view-header">
+            <div>
+              <h1 class="page-title"><span>图画展览会</span> <span class="title-muted">取名与评论</span></h1>
+            </div>
+            <div class="segmented-bar" id="artwork-filter-bar" role="group" aria-label="筛选画作">
+              <button type="button" data-art-filter="all" class="seg-btn seg-active">全部</button>
+              <button type="button" data-art-filter="unnamed" class="seg-btn">待定名</button>
+              <button type="button" data-art-filter="manual" class="seg-btn">手动定名</button>
+            </div>
+          </div>
+          <div class="workspace-split">
+            <aside class="ember-card panel-sidebar">
+              <label class="search-field">
+                <span class="sr-only">查找画作</span>
+                <input id="artwork-search" type="search" class="ember-recessed field-input" placeholder="搜索画作编号或获选名…">
+              </label>
+              <div id="artwork-list" class="item-list"></div>
+            </aside>
+            <div id="detail-panel" class="ember-card panel-detail">
+              <p class="empty-state">从左侧选择一幅画作，查看候选名字、票数与访客评论。</p>
+            </div>
+          </div>
+        </section>
+
+        <!-- VIEW: GALLERY IMAGES MANAGER -->
+        <section id="gallery-view" class="view-section view-animate" hidden>
+          <div class="view-header">
+            <div>
+              <h1 class="page-title"><span>展馆图片</span> <span class="title-muted">上传与排序</span></h1>
+            </div>
+            <div class="header-actions">
+              <span id="gallery-summary-pill" class="ember-mono-pill"></span>
+              <button id="gallery-reset-order" type="button" class="ember-btn-ghost" hidden>撤销排序</button>
+              <button id="gallery-save-order" type="button" class="ember-scan-btn" hidden>保存展览排序</button>
+            </div>
+          </div>
+
+          <!-- Upload Dropzone -->
+          <div id="gallery-dropzone" class="ember-card upload-card">
+            <div class="upload-copy">
+              <div class="upload-title-row">
+                <span class="ember-dot dot-amber"></span>
+                <h2>添加展馆画作</h2>
+                <span class="ember-mono-pill">JPG · PNG · GIF · WebP · 最大 32 MiB</span>
+              </div>
+              <p class="upload-desc">拖拽图片到此处，或点击右侧选择文件。系统会自动分配十六进制编号并生成 2048px WebP 预览图。</p>
+              <p id="gallery-upload-status" class="upload-status" hidden></p>
+            </div>
+            <div class="upload-actions">
+              <input id="gallery-file-input" type="file" accept="image/jpeg,image/png,image/gif,image/webp" multiple hidden>
+              <button id="gallery-pick-btn" type="button" class="ember-scan-btn">选择图片上传</button>
+            </div>
+          </div>
+
+          <div class="gallery-toolbar">
+            <input id="gallery-search" type="search" class="ember-recessed field-input gallery-search-input" placeholder="按编号或当前名称筛选…">
+            <span class="hint-text">支持拖拽卡片或使用 ↑ ↓ 按钮调整画作在 3D 展馆中的排列顺序</span>
+          </div>
+
+          <div id="gallery-grid" class="gallery-admin-grid"></div>
+        </section>
+
+        <!-- VIEW: PATCH LOG EDITOR -->
+        <section id="logs-view" class="view-section view-animate" hidden>
+          <div class="view-header">
+            <div>
+              <h1 class="page-title"><span>斑驳日志</span> <span class="title-muted">添加与编辑器</span></h1>
+            </div>
+            <div class="header-actions">
+              <span id="logs-total-pill" class="ember-mono-pill"></span>
+              <button id="log-new-btn" type="button" class="ember-scan-btn">+ 新建日志</button>
+            </div>
+          </div>
+
+          <div class="workspace-split logs-split">
+            <aside class="ember-card panel-sidebar">
+              <div class="logs-sidebar-controls">
+                <input id="log-search" type="search" class="ember-recessed field-input" placeholder="搜索日期或首行摘要…">
+                <div class="select-wrap">
+                  <select id="log-month-filter" class="ember-recessed ember-select field-input" aria-label="按月份筛选">
+                    <option value="">全部月份</option>
+                  </select>
+                  <svg class="select-chevron" width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="m4.5 6.2 3.5 3.6 3.5-3.6" />
+                  </svg>
+                </div>
+              </div>
+              <div id="log-list" class="item-list"></div>
+            </aside>
+
+            <div class="ember-card log-editor-card">
+              <div class="editor-head">
+                <div class="editor-meta-left">
+                  <span id="log-mode-badge" class="status-badge badge-emerald">新建日志</span>
+                  <label class="date-inline">
+                    <span>日期</span>
+                    <input id="log-date-input" type="date" class="ember-recessed date-input">
+                  </label>
+                  <button id="log-rename-btn" type="button" class="ember-btn-ghost small-btn" hidden>变更日期</button>
+                </div>
+                <div class="segmented-bar" id="log-preview-mode" role="group" aria-label="编辑模式">
+                  <button type="button" data-editor-mode="edit" class="seg-btn">仅编辑</button>
+                  <button type="button" data-editor-mode="split" class="seg-btn seg-active">分屏</button>
+                  <button type="button" data-editor-mode="preview" class="seg-btn">预览</button>
+                </div>
+              </div>
+
+              <div class="editor-toolbar">
+                <div class="toolbar-buttons">
+                  <button id="log-indent-btn" type="button" class="ember-chip-btn" title="在当前行首添加 8 空格段落缩进">段首缩进</button>
+                  <button id="log-format-btn" type="button" class="ember-chip-btn" title="为每个非空段落统一添加 8 空格首行缩进">统一段落缩进</button>
+                  <button id="log-revert-btn" type="button" class="ember-chip-btn" hidden>还原修改</button>
+                </div>
+                <div class="editor-stats tabular-nums">
+                  <span id="log-stat-chars">0 字符</span>
+                  <span class="sep">·</span>
+                  <span id="log-stat-lines">0 行</span>
+                  <span class="sep">·</span>
+                  <span id="log-dirty-flag" class="dirty-flag" hidden>未保存</span>
+                </div>
+              </div>
+
+              <div id="log-editor-panes" class="editor-panes mode-split">
+                <div class="editor-pane-write">
+                  <textarea id="log-textarea" class="ember-recessed log-textarea" placeholder="在此编写斑驳日志正文…&#10;&#10;提示：Tab 键可插入段落缩进，Ctrl/Cmd + S 快速保存。"></textarea>
+                </div>
+                <div class="editor-pane-read">
+                  <div class="preview-header">
+                    <span class="preview-label">阅读器效果预览</span>
+                    <time id="log-preview-date" class="preview-date"></time>
+                  </div>
+                  <div id="log-preview-body" class="preview-body"></div>
+                </div>
+              </div>
+
+              <div class="editor-footer">
+                <button id="log-delete-btn" type="button" class="ember-btn-danger" hidden>删除此日志</button>
+                <div class="editor-footer-right">
+                  <a id="log-open-public" href="/patchlog" target="_blank" rel="noopener" class="ember-btn-ghost">查看前台日志页 ↗</a>
+                  <button id="log-save-btn" type="button" class="ember-scan-btn">保存并更新索引</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- VIEW: AUDIT LOG -->
+        <section id="audit-view" class="view-section view-animate" hidden>
+          <div class="view-header">
+            <div>
+              <h1 class="page-title"><span>操作记录</span> <span class="title-muted">审计追踪</span></h1>
+            </div>
+            <button id="audit-refresh" type="button" class="ember-btn-ghost">刷新记录</button>
+          </div>
+          <div class="ember-card table-card">
+            <div id="audit-list" class="audit-list"></div>
+          </div>
+          <div class="view-footer-actions">
+            <button id="audit-more" type="button" class="ember-btn-ghost" hidden>加载更多记录</button>
+          </div>
+        </section>
+
+        <!-- VIEW: ADMIN USERS (Owner only) -->
+        <section id="users-view" class="view-section view-animate" hidden>
+          <div class="view-header">
+            <div>
+              <h1 class="page-title"><span>管理员账号</span> <span class="title-muted">权限控制</span></h1>
+            </div>
+          </div>
+          <div class="ember-card form-card">
+            <h2 class="card-subtitle">创建新管理员</h2>
+            <form id="create-user" class="user-form">
+              <label class="field-label">
+                <span>新账号名（小写字母开头，3–32位）</span>
+                <input class="ember-recessed field-input" name="username" required pattern="[a-z][a-z0-9_-]{2,31}" autocomplete="off" placeholder="例如 curator01">
+              </label>
+              <label class="field-label">
+                <span>初始密码（至少 12 位）</span>
+                <input class="ember-recessed field-input" name="password" type="password" minlength="12" required autocomplete="new-password" placeholder="至少 12 个字符">
+              </label>
+              <button type="submit" class="ember-scan-btn">创建管理员</button>
+            </form>
+          </div>
+          <div class="ember-card table-card">
+            <div id="user-list" class="user-list"></div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- EDIT MODAL -->
+  <dialog id="edit-dialog" class="ember-dialog">
+    <form id="edit-form" method="dialog" class="dialog-inner">
+      <h2 id="edit-heading" class="dialog-title"></h2>
+      <label id="edit-label" class="field-label"></label>
+      <div class="dialog-actions">
+        <button type="button" id="edit-cancel" class="ember-btn-ghost">取消</button>
+        <button type="submit" class="ember-scan-btn">保存更改</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- CONFIRMATION MODAL (replaces window.confirm) -->
+  <dialog id="confirm-dialog" class="ember-dialog">
+    <div class="dialog-inner">
+      <div class="confirm-head">
+        <span class="ember-dot dot-rose"></span>
+        <h2 id="confirm-heading" class="dialog-title">确认操作</h2>
+      </div>
+      <p id="confirm-message" class="confirm-message"></p>
+      <div class="dialog-actions">
+        <button type="button" id="confirm-cancel" class="ember-btn-ghost">取消</button>
+        <button type="button" id="confirm-ok" class="ember-btn-danger">确认执行</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- LIGHTBOX MODAL -->
+  <dialog id="lightbox-dialog" class="ember-dialog lightbox-dialog">
+    <div class="lightbox-inner">
+      <div class="lightbox-head">
+        <span id="lightbox-title" class="lightbox-title"></span>
+        <button type="button" id="lightbox-close" class="ember-btn-ghost small-btn">关闭 ✕</button>
+      </div>
+      <img id="lightbox-img" class="lightbox-img" alt="">
+    </div>
+  </dialog>
+
+  <!-- COMMAND PALETTE (Ctrl+K / Cmd+K) -->
+  <div id="cmd-modal" class="cmd-modal" hidden>
+    <div class="cmd-panel">
+      <div class="cmd-input-row">
+        <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true">
+          <circle cx="7.2" cy="7.2" r="4.8" />
+          <line x1="10.8" y1="10.8" x2="14" y2="14" />
+        </svg>
+        <input id="cmd-input" type="text" placeholder="搜索页面、画作编号、日志日期或快捷命令…" autocomplete="off" class="cmd-input">
+        <kbd class="ember-kbd">ESC</kbd>
+      </div>
+      <div id="cmd-results" class="cmd-results"></div>
+      <div class="cmd-footer">
+        <span>↑↓ 选择 · ↵ 执行</span>
+        <span>Eytle Command</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- TOAST NOTIFICATION -->
+  <div id="ember-toast" class="ember-toast" role="status" aria-live="polite">
+    <div class="ember-toast-box">
+      <span id="ember-toast-dot" class="ember-dot dot-emerald"></span>
+      <span id="ember-toast-text">已完成</span>
+    </div>
+  </div>
+
   <script type="module" src="js/site-horror.js?v=aftereffects-20261003"></script>
 </body>
 </html>

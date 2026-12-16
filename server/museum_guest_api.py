@@ -10,11 +10,12 @@ import argparse
 import getpass
 from contextlib import closing, contextmanager
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 import hashlib
 import hmac
 from http.cookies import SimpleCookie, CookieError
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import io
 import ipaddress
 import json
 import mimetypes
@@ -25,10 +26,18 @@ import secrets
 import socket
 import sqlite3
 import sys
+from tempfile import NamedTemporaryFile
 import threading
 import time
 import unicodedata
 from urllib.parse import parse_qs, unquote, urlsplit
+
+try:
+    from PIL import Image, ImageOps, UnidentifiedImageError
+except ImportError:  # pragma: no cover - optional only when upload endpoint is unused
+    Image = None
+    ImageOps = None
+    UnidentifiedImageError = Exception
 
 API = "/api/museum/v1"
 COOKIE = "museum_visitor"
@@ -36,11 +45,18 @@ ADMIN_COOKIE = "museum_admin"
 SCHEMA_VERSION = 2
 PAGE_SIZE = 20
 MAX_BODY = 4096
+MAX_ADMIN_JSON_BODY = 512 * 1024
+MAX_ADMIN_UPLOAD_BYTES = 32 * 1024 * 1024
 COOKIE_TTL = 180 * 86400
-SAFE_NAME = re.compile(r"[A-Za-z0-9_-]+\.(?:jpe?g|png|webp|avif)", re.I)
+SAFE_NAME = re.compile(r"[A-Za-z0-9_-]+\.(?:jpe?g|png|gif|webp|avif)", re.I)
 URL_TEXT = re.compile(r"(?:https?://|www\.|javascript:|data:|mailto:)", re.I)
 NONCE = re.compile(r"(?:0|[1-9][0-9]{0,19})")
 ADMIN_NAME = re.compile(r"[a-z][a-z0-9_-]{2,31}")
+LOG_DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
+HEX_GALLERY = re.compile(r"^0x([0-9a-f]{4})$", re.I)
+GALLERY_EXT_BY_FORMAT = {"JPEG": ".jpg", "PNG": ".png", "GIF": ".gif", "WEBP": ".webp"}
+PREVIEW_MAX_EDGE = 2048
+PREVIEW_QUALITY = 82
 ADMIN_SESSION_TTL = 12 * 3600
 ADMIN_IDLE_TTL = 30 * 60
 # These have letter/symbol categories but intentionally render as empty cells.
@@ -69,6 +85,21 @@ class Config:
     artwork_names: int = 1000
     artwork_comments: int = 5000
     max_database_mb: int = 256
+    logs_dir: Path | None = None
+    preview_dir: Path | None = None
+    audio_file: Path | None = None
+
+    def effective_gallery_dir(self):
+        return self.gallery_index.parent
+
+    def effective_preview_dir(self):
+        return self.preview_dir if self.preview_dir is not None else self.public_root / "images/gallery-preview"
+
+    def effective_logs_dir(self):
+        return self.logs_dir if self.logs_dir is not None else self.public_root / "logs"
+
+    def effective_audio_file(self):
+        return self.audio_file if self.audio_file is not None else self.public_root / "audio/museum.mp3"
 
     def validate(self):
         self.db.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
@@ -215,12 +246,44 @@ def verify_password(password, stored):
         return False
 
 
+def write_bytes_atomically(path, payload):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with NamedTemporaryFile("wb", dir=path.parent, prefix=f".{path.name}.", suffix=".tmp", delete=False) as temp:
+        temp.write(payload)
+        temp_path = Path(temp.name)
+    try:
+        os.chmod(temp_path, 0o644)
+        os.replace(temp_path, path)
+    finally:
+        temp_path.unlink(missing_ok=True)
+
+
+def write_json_atomically(path, value):
+    write_bytes_atomically(path, json.dumps(value, ensure_ascii=False, separators=(",", ":")).encode("utf-8"))
+
+
+def validate_log_date(value):
+    if not isinstance(value, str) or not LOG_DATE.fullmatch(value):
+        raise APIError(400, "invalid_date", "请使用 YYYY-MM-DD 格式的合法日期。")
+    try:
+        date.fromisoformat(value)
+    except ValueError as exc:
+        raise APIError(400, "invalid_date", "日期无效，请检查年月日。") from exc
+    return value
+
+
+def hex_gallery_id(filename):
+    match = HEX_GALLERY.fullmatch(Path(filename).stem)
+    return int(match[1], 16) if match else None
+
+
 class Guestbook:
     def __init__(self, config):
         config.validate()
         self.config = config
         self.clock = time.time
         self._gallery_lock = threading.Lock()
+        self._content_lock = threading.Lock()
         self._login_slots = threading.BoundedSemaphore(2)
         self._gallery_stamp = None
         self._gallery = frozenset()
@@ -267,6 +330,9 @@ class Guestbook:
                 db.commit()
 
     def gallery_ids(self):
+        return frozenset(self.gallery_order())
+
+    def gallery_order(self):
         path = self.config.gallery_index
         try:
             with self._gallery_lock:
@@ -275,9 +341,10 @@ class Guestbook:
                     values = json.loads(path.read_text(encoding="utf-8"))
                     if not isinstance(values, list) or not values or len(values) > 100000 or any(not isinstance(v, str) or not SAFE_NAME.fullmatch(v) for v in values):
                         raise ValueError("Gallery index must contain only safe image basenames")
+                    self._gallery_order = tuple(values)
                     self._gallery = frozenset(values)
                     self._gallery_stamp = stamp
-                return self._gallery
+                return self._gallery_order
         except (OSError, ValueError) as exc:
             raise APIError(503, "service_busy", "The artwork index is temporarily unavailable.") from exc
 
@@ -664,6 +731,341 @@ class Guestbook:
             rows = db.execute("SELECT id,actor_name,action,artwork,kind,target_id,details,created_at FROM admin_audit ORDER BY id DESC LIMIT 101 OFFSET ?", (offset,)).fetchall()
         return {"entries": [{"id": r["id"], "actor": r["actor_name"], "action": r["action"], "artwork": r["artwork"], "kind": r["kind"], "targetId": r["target_id"], "details": json.loads(r["details"]), "createdAt": utc(r["created_at"])} for r in rows[:100]], "nextOffset": offset + 100 if len(rows) > 100 else None}
 
+    def _read_preview_manifest(self):
+        manifest_path = self.config.effective_preview_dir() / "index.json"
+        try:
+            data = json.loads(manifest_path.read_text(encoding="utf-8"))
+            if isinstance(data, dict) and isinstance(data.get("items"), dict):
+                return data
+        except (OSError, ValueError):
+            pass
+        return {"version": 1, "items": {}}
+
+    def _invalidate_gallery_cache(self):
+        with self._gallery_lock:
+            self._gallery_stamp = None
+
+    def admin_overview(self, actor):
+        order = self.gallery_order()
+        manifest = self._read_preview_manifest()
+        items = manifest.get("items", {})
+        with self.connection() as db:
+            db.execute("BEGIN")
+            summaries = [self.summary(db, artwork) for artwork in order]
+            visible_names = db.execute("SELECT COUNT(*) FROM names WHERE hidden=0").fetchone()[0]
+            hidden_names = db.execute("SELECT COUNT(*) FROM names WHERE hidden=1").fetchone()[0]
+            visible_comments = db.execute("SELECT COUNT(*) FROM comments WHERE hidden=0").fetchone()[0]
+            hidden_comments = db.execute("SELECT COUNT(*) FROM comments WHERE hidden=1").fetchone()[0]
+            total_votes = db.execute("SELECT COUNT(*) FROM votes").fetchone()[0]
+            db.commit()
+        named = sum(1 for item in summaries if item["title"])
+        orig_bytes = sum(int(items.get(art, {}).get("sourceBytes") or 0) for art in order)
+        prev_bytes = sum(int(items.get(art, {}).get("previewBytes") or 0) for art in order)
+        logs_data = self.admin_logs_list()
+        monthly = {}
+        for entry in logs_data["logs"]:
+            ym = entry["date"][:7]
+            monthly[ym] = monthly.get(ym, 0) + 1
+        monthly_counts = [{"month": k, "count": monthly[k]} for k in sorted(monthly.keys())[-6:]]
+        return {
+            "gallery": {
+                "totalArtworks": len(order),
+                "namedArtworks": named,
+                "unnamedArtworks": len(order) - named,
+                "visibleNames": visible_names,
+                "hiddenNames": hidden_names,
+                "visibleComments": visible_comments,
+                "hiddenComments": hidden_comments,
+                "totalVotes": total_votes,
+                "totalOriginalBytes": orig_bytes,
+                "totalPreviewBytes": prev_bytes,
+            },
+            "logs": {
+                "totalLogs": logs_data["total"],
+                "latestDate": logs_data["logs"][0]["date"] if logs_data["logs"] else None,
+                "earliestDate": logs_data["logs"][-1]["date"] if logs_data["logs"] else None,
+                "totalBytes": sum(item["bytes"] for item in logs_data["logs"]),
+                "monthlyCounts": monthly_counts,
+            },
+            "recentAudit": self.admin_audit_entries(actor, 0)["entries"][:8],
+        }
+
+    def admin_gallery_list(self):
+        order = self.gallery_order()
+        manifest = self._read_preview_manifest()
+        items = manifest.get("items", {})
+        with self.connection() as db:
+            db.execute("BEGIN")
+            hidden_names_map = {
+                row[0]: row[1]
+                for row in db.execute("SELECT artwork, COUNT(*) FROM names WHERE hidden=1 GROUP BY artwork")
+            }
+            hidden_comments_map = {
+                row[0]: row[1]
+                for row in db.execute("SELECT artwork, COUNT(*) FROM comments WHERE hidden=1 GROUP BY artwork")
+            }
+            selected_map = {
+                row[0]: row[1]
+                for row in db.execute("SELECT artwork, name_id FROM title_selections")
+            }
+            result = []
+            for idx, artwork in enumerate(order):
+                summary = self.summary(db, artwork)
+                meta = items.get(artwork, {})
+                result.append({
+                    **summary,
+                    "order": idx,
+                    "hiddenNamesCount": hidden_names_map.get(artwork, 0),
+                    "hiddenCommentsCount": hidden_comments_map.get(artwork, 0),
+                    "selectedNameId": selected_map.get(artwork),
+                    "preview": meta.get("preview"),
+                    "width": meta.get("width"),
+                    "height": meta.get("height"),
+                    "sourceBytes": meta.get("sourceBytes"),
+                    "previewBytes": meta.get("previewBytes"),
+                })
+            db.commit()
+        return result
+
+    def admin_gallery_upload(self, actor, raw_bytes):
+        if Image is None:
+            raise APIError(503, "service_busy", "服务器缺少 Pillow 图片处理库。")
+        if not raw_bytes or len(raw_bytes) > MAX_ADMIN_UPLOAD_BYTES:
+            raise APIError(413, "body_too_large", "图片大小需在 1 字节至 32 MiB 之间。")
+        try:
+            with Image.open(io.BytesIO(raw_bytes)) as probe:
+                fmt = (probe.format or "").upper()
+                probe.verify()
+            if fmt not in GALLERY_EXT_BY_FORMAT:
+                raise APIError(415, "unsupported_image", "仅支持 JPG、PNG、GIF 或 WebP 图片。")
+            ext = GALLERY_EXT_BY_FORMAT[fmt]
+            with Image.open(io.BytesIO(raw_bytes)) as opened:
+                if getattr(opened, "is_animated", False):
+                    opened.seek(0)
+                preview_img = ImageOps.exif_transpose(opened)
+                preview_img.thumbnail((PREVIEW_MAX_EDGE, PREVIEW_MAX_EDGE), Image.Resampling.LANCZOS)
+                preview_img.load()
+                if preview_img.mode not in {"RGB", "RGBA"}:
+                    preview_img = preview_img.convert("RGBA" if "transparency" in preview_img.info else "RGB")
+                preview_buf = io.BytesIO()
+                preview_img.save(preview_buf, format="WEBP", quality=PREVIEW_QUALITY, method=6)
+                preview_bytes = preview_buf.getvalue()
+                width, height = preview_img.width, preview_img.height
+        except APIError:
+            raise
+        except (UnidentifiedImageError, Image.DecompressionBombError, OSError, ValueError) as exc:
+            raise APIError(400, "invalid_image", "无法解析图片内容，请确认图片未损坏。") from exc
+
+        source_hash = hashlib.sha256(raw_bytes).hexdigest()
+        gallery_dir = self.config.effective_gallery_dir()
+        preview_dir = self.config.effective_preview_dir()
+
+        with self._content_lock:
+            current_order = list(self.gallery_order())
+            used_ids = {hid for name in current_order if (hid := hex_gallery_id(name)) is not None}
+            for existing in gallery_dir.iterdir() if gallery_dir.is_dir() else ():
+                if existing.is_file() and (hid := hex_gallery_id(existing.name)) is not None:
+                    used_ids.add(hid)
+            next_id = 0 if not used_ids else max(used_ids) + 1
+            chosen = None
+            for candidate in list(range(next_id, 0x10000)) + list(range(0, min(next_id, 0x10000))):
+                if candidate not in used_ids:
+                    chosen = candidate
+                    break
+            if chosen is None:
+                raise APIError(409, "limit_reached", "展馆编号空间已满。")
+            stem = f"0x{chosen:04X}"
+            filename = f"{stem}{ext}"
+            preview_name = f"{stem}.webp"
+            write_bytes_atomically(gallery_dir / filename, raw_bytes)
+            write_bytes_atomically(preview_dir / preview_name, preview_bytes)
+            current_order.append(filename)
+            write_json_atomically(self.config.gallery_index, current_order)
+            manifest = self._read_preview_manifest()
+            manifest_items = dict(manifest.get("items", {}))
+            manifest_items[filename] = {
+                "preview": preview_name,
+                "sourceBytes": len(raw_bytes),
+                "sourceHash": source_hash,
+                "previewBytes": len(preview_bytes),
+                "width": width,
+                "height": height,
+                "maxEdge": PREVIEW_MAX_EDGE,
+                "quality": PREVIEW_QUALITY,
+            }
+            write_json_atomically(preview_dir / "index.json", {"version": 1, "items": manifest_items})
+            self._invalidate_gallery_cache()
+
+        with self.transaction() as db:
+            self.audit(db, actor, "gallery_upload", filename, "gallery", details={"bytes": len(raw_bytes), "width": width, "height": height})
+            summary = self.summary(db, filename)
+        return {
+            "ok": True,
+            "artwork": {
+                **summary,
+                "order": len(current_order) - 1,
+                "preview": preview_name,
+                "width": width,
+                "height": height,
+                "sourceBytes": len(raw_bytes),
+                "previewBytes": len(preview_bytes),
+            },
+        }
+
+    def admin_gallery_reorder(self, actor, order):
+        if not isinstance(order, list) or not order or any(not isinstance(item, str) for item in order):
+            raise APIError(400, "invalid_request", "请提供有效的画作排序数组。")
+        with self._content_lock:
+            current = list(self.gallery_order())
+            if len(order) != len(current) or len(set(order)) != len(order) or set(order) != set(current):
+                raise APIError(400, "invalid_request", "排序列表必须与当前展馆画作完全一致。")
+            write_json_atomically(self.config.gallery_index, order)
+            self._invalidate_gallery_cache()
+        with self.transaction() as db:
+            self.audit(db, actor, "gallery_reorder", kind="gallery", details={"count": len(order)})
+        return {"ok": True, "order": order}
+
+    def admin_gallery_delete(self, actor, artwork):
+        self.artwork(artwork)
+        gallery_dir = self.config.effective_gallery_dir()
+        preview_dir = self.config.effective_preview_dir()
+        with self._content_lock:
+            current = list(self.gallery_order())
+            if artwork not in current:
+                raise APIError(404, "artwork_not_found", "This artwork is not in the gallery.")
+            if len(current) <= 1:
+                raise APIError(409, "last_artwork", "至少保留一幅展馆画作，不能全部删除。")
+            next_order = [item for item in current if item != artwork]
+            manifest = self._read_preview_manifest()
+            manifest_items = dict(manifest.get("items", {}))
+            removed_meta = manifest_items.pop(artwork, None)
+            write_json_atomically(self.config.gallery_index, next_order)
+            if (preview_dir / "index.json").exists() or removed_meta is not None:
+                write_json_atomically(preview_dir / "index.json", {"version": 1, "items": manifest_items})
+            (gallery_dir / artwork).unlink(missing_ok=True)
+            preview_name = removed_meta.get("preview") if isinstance(removed_meta, dict) else f"{Path(artwork).stem}.webp"
+            if isinstance(preview_name, str) and SAFE_NAME.fullmatch(preview_name):
+                (preview_dir / preview_name).unlink(missing_ok=True)
+            self._invalidate_gallery_cache()
+        with self.transaction() as db:
+            db.execute("DELETE FROM title_selections WHERE artwork=?", (artwork,))
+            names_removed = db.execute("DELETE FROM names WHERE artwork=?", (artwork,)).rowcount
+            comments_removed = db.execute("DELETE FROM comments WHERE artwork=?", (artwork,)).rowcount
+            self.audit(db, actor, "gallery_delete", artwork, "gallery", details={"namesRemoved": names_removed, "commentsRemoved": comments_removed})
+        return {"ok": True, "removed": artwork}
+
+    def _sync_logs_index(self, logs_dir):
+        dates = sorted(
+            (p.stem for p in logs_dir.iterdir() if p.is_file() and LOG_DATE.fullmatch(p.stem) and p.suffix == ".txt"),
+            reverse=True,
+        )
+        for value in dates:
+            date.fromisoformat(value)
+        write_json_atomically(logs_dir / "index.json", dates)
+        return dates
+
+    def admin_logs_list(self):
+        logs_dir = self.config.effective_logs_dir()
+        if not logs_dir.is_dir():
+            return {"logs": [], "total": 0}
+        with self._content_lock:
+            files = sorted(
+                (p for p in logs_dir.iterdir() if p.is_file() and LOG_DATE.fullmatch(p.stem) and p.suffix == ".txt"),
+                key=lambda p: p.stem,
+                reverse=True,
+            )
+            entries = []
+            for path in files:
+                try:
+                    date.fromisoformat(path.stem)
+                    text = path.read_text(encoding="utf-8")
+                except (ValueError, OSError, UnicodeDecodeError):
+                    continue
+                first_line = next((line.strip() for line in text.splitlines() if line.strip()), "")
+                preview = first_line[:120] + ("…" if len(first_line) > 120 else "")
+                entries.append({
+                    "date": path.stem,
+                    "bytes": path.stat().st_size,
+                    "lines": len(text.splitlines()) or 1,
+                    "chars": len(text.rstrip()),
+                    "preview": preview,
+                })
+        return {"logs": entries, "total": len(entries)}
+
+    def admin_log_read(self, day):
+        day = validate_log_date(day)
+        path = self.config.effective_logs_dir() / f"{day}.txt"
+        if not path.is_file():
+            raise APIError(404, "not_found", "未找到该日期的日志。")
+        text = path.read_text(encoding="utf-8")
+        return {
+            "date": day,
+            "content": text,
+            "bytes": path.stat().st_size,
+            "lines": len(text.splitlines()) or 1,
+            "chars": len(text.rstrip()),
+        }
+
+    def admin_log_save(self, actor, day, content, mode="save"):
+        day = validate_log_date(day)
+        if not isinstance(content, str) or "\x00" in content:
+            raise APIError(400, "invalid_text", "日志正文必须是有效文本。")
+        normalized = content.replace("\r\n", "\n").replace("\r", "\n").rstrip()
+        if not normalized.strip() or len(normalized) > 200000:
+            raise APIError(400, "invalid_text", "日志正文需为 1–200,000 个字符的非空文本。")
+        payload = (normalized + "\n").encode("utf-8")
+        logs_dir = self.config.effective_logs_dir()
+        target = logs_dir / f"{day}.txt"
+        with self._content_lock:
+            logs_dir.mkdir(parents=True, exist_ok=True)
+            existed = target.is_file()
+            if mode == "create" and existed:
+                raise APIError(409, "duplicate", "该日期已有日志，请在列表中编辑或更换日期。")
+            write_bytes_atomically(target, payload)
+            self._sync_logs_index(logs_dir)
+        action = "log_edit" if existed else "log_create"
+        with self.transaction() as db:
+            self.audit(db, actor, action, kind="log", details={"date": day, "length": len(normalized)})
+        return {
+            "ok": True,
+            "date": day,
+            "bytes": len(payload),
+            "lines": len(normalized.splitlines()) or 1,
+            "chars": len(normalized),
+        }
+
+    def admin_log_rename(self, actor, old_day, new_day):
+        old_day = validate_log_date(old_day)
+        new_day = validate_log_date(new_day)
+        if old_day == new_day:
+            raise APIError(400, "invalid_date", "新日期与原日期相同。")
+        logs_dir = self.config.effective_logs_dir()
+        source = logs_dir / f"{old_day}.txt"
+        target = logs_dir / f"{new_day}.txt"
+        with self._content_lock:
+            if not source.is_file():
+                raise APIError(404, "not_found", "未找到原日志。")
+            if target.exists():
+                raise APIError(409, "duplicate", "目标日期已存在日志。")
+            os.replace(source, target)
+            self._sync_logs_index(logs_dir)
+        with self.transaction() as db:
+            self.audit(db, actor, "log_rename", kind="log", details={"from": old_day, "to": new_day})
+        return {"ok": True, "date": new_day}
+
+    def admin_log_delete(self, actor, day):
+        day = validate_log_date(day)
+        logs_dir = self.config.effective_logs_dir()
+        target = logs_dir / f"{day}.txt"
+        with self._content_lock:
+            if not target.is_file():
+                raise APIError(404, "not_found", "未找到该日期的日志。")
+            target.unlink()
+            self._sync_logs_index(logs_dir)
+        with self.transaction() as db:
+            self.audit(db, actor, "log_delete", kind="log", details={"date": day})
+        return {"ok": True, "deleted": day}
+
     def backup(self, destination):
         destination = Path(destination).resolve()
         if destination.is_relative_to(self.config.public_root.resolve()) or destination.is_relative_to(Path(__file__).resolve().parents[1]):
@@ -800,11 +1202,11 @@ class Handler(BaseHTTPRequestHandler):
         if (mutation and not origin) or (origin and origin != expected) or self.headers.get("Sec-Fetch-Site") == "cross-site":
             raise APIError(403, "origin_forbidden", "This request must come from the museum website.")
 
-    def body(self):
+    def body(self, max_bytes=MAX_BODY):
         if self.headers.get("Transfer-Encoding") or len(self.headers.get_all("Content-Length", [])) != 1:
             raise APIError(400, "invalid_request", "One Content-Length header is required.")
         length = self.headers.get("Content-Length", "")
-        if not length.isdecimal() or not 0 < int(length) <= MAX_BODY:
+        if not length.isdecimal() or not 0 < int(length) <= max_bytes:
             raise APIError(413, "body_too_large", "The request is too large.")
         if self.headers.get_content_type() != "application/json":
             raise APIError(415, "invalid_request", "Use application/json.")
@@ -818,6 +1220,20 @@ class Handler(BaseHTTPRequestHandler):
         if not isinstance(value, dict):
             raise APIError(400, "invalid_request", "Use a JSON object.")
         return value
+
+    def binary_body(self, max_bytes=MAX_ADMIN_UPLOAD_BYTES):
+        if self.headers.get("Transfer-Encoding") or len(self.headers.get_all("Content-Length", [])) != 1:
+            raise APIError(400, "invalid_request", "One Content-Length header is required.")
+        length = self.headers.get("Content-Length", "")
+        if not length.isdecimal() or not 0 < int(length) <= max_bytes:
+            raise APIError(413, "body_too_large", "图片体积超出限制（最大 32 MiB）。")
+        ctype = self.headers.get_content_type()
+        if ctype not in ("image/jpeg", "image/jpg", "image/png", "image/gif", "image/webp", "application/octet-stream"):
+            raise APIError(415, "unsupported_image", "请上传 JPG、PNG、GIF 或 WebP 图片。")
+        raw = self.rfile.read(int(length))
+        if len(raw) != int(length):
+            raise APIError(400, "invalid_request", "The request is incomplete.")
+        return raw
 
     def dispatch(self):
         if len(self.path) > 4096:
@@ -901,7 +1317,11 @@ class Handler(BaseHTTPRequestHandler):
             supplied = self.headers.get("X-CSRF-Token", "")
             if not re.fullmatch(r"[0-9a-f]{64}", supplied) or not hmac.compare_digest(supplied, csrf):
                 raise APIError(403, "csrf_invalid", "Refresh your admin session.")
-            body = self.body()
+            if path == base + "/gallery/upload":
+                raw = self.binary_body()
+                return self.json_response(200, self.service.admin_gallery_upload(actor, raw))
+            max_json = MAX_ADMIN_JSON_BODY if (path == base + "/logs" or path.startswith(base + "/logs/")) else MAX_BODY
+            body = self.body(max_bytes=max_json)
             if path == base + "/logout":
                 self.service.admin_logout(actor, token_hash)
                 return self.json_response(200, {"ok": True}, admin_cookie="")
@@ -916,6 +1336,19 @@ class Handler(BaseHTTPRequestHandler):
             match = re.fullmatch(re.escape(base) + r"/artworks/([^/]+)/title", path)
             if match and body.get("action") == "auto":
                 return self.json_response(200, self.service.admin_clear_title(actor, match[1]))
+            if path == base + "/gallery/reorder":
+                return self.json_response(200, self.service.admin_gallery_reorder(actor, body.get("order")))
+            match = re.fullmatch(re.escape(base) + r"/gallery/([^/]+)/delete", path)
+            if match:
+                return self.json_response(200, self.service.admin_gallery_delete(actor, match[1]))
+            if path == base + "/logs":
+                return self.json_response(200, self.service.admin_log_save(actor, body.get("date"), body.get("content"), body.get("mode", "save")))
+            match = re.fullmatch(re.escape(base) + r"/logs/([^/]+)/rename", path)
+            if match:
+                return self.json_response(200, self.service.admin_log_rename(actor, match[1], body.get("newDate")))
+            match = re.fullmatch(re.escape(base) + r"/logs/([^/]+)/delete", path)
+            if match:
+                return self.json_response(200, self.service.admin_log_delete(actor, match[1]))
         elif self.command == "GET":
             try:
                 query = parse_qs(query_string, keep_blank_values=True, max_num_fields=4)
@@ -923,10 +1356,19 @@ class Handler(BaseHTTPRequestHandler):
                 raise APIError(400, "invalid_request", "Too many query parameters.")
             if path == base + "/session":
                 return self.json_response(200, {"username": actor["username"], "role": actor["role"], "csrf": csrf})
+            if path == base + "/overview" and not query:
+                return self.json_response(200, self.service.admin_overview(actor))
             if path == base + "/users" and not query:
                 return self.json_response(200, {"users": self.service.admin_users(actor)})
             if path == base + "/artworks" and not query:
                 return self.json_response(200, {"artworks": self.service.admin_artworks()})
+            if path == base + "/gallery" and not query:
+                return self.json_response(200, {"artworks": self.service.admin_gallery_list()})
+            if path == base + "/logs" and not query:
+                return self.json_response(200, self.service.admin_logs_list())
+            match = re.fullmatch(re.escape(base) + r"/logs/([^/]+)", path)
+            if match and not query:
+                return self.json_response(200, self.service.admin_log_read(match[1]))
             if path == base + "/audit" or re.fullmatch(re.escape(base) + r"/artworks/[^/]+", path):
                 if set(query) - {"offset"} or len(query.get("offset", ["0"])) != 1 or not re.fullmatch(r"[0-9]{1,7}", query.get("offset", ["0"])[0]):
                     raise APIError(400, "invalid_request", "Invalid offset.")
@@ -939,7 +1381,18 @@ class Handler(BaseHTTPRequestHandler):
 
     def static(self, path):
         """Opt-in local preview; explicit public asset classes, no directory listing."""
-        parts = Path(path.lstrip("/")).parts
+        clean_pages = {
+            "/": ("index.html",),
+            "/projects": ("index.html",),
+            "/tools": ("index.html",),
+            "/patchlog": ("index.html",),
+            "/gallery": ("index.html",),
+            "/downloads": ("index.html",),
+            "/museum": ("museum.html",),
+            "/museum-admin": ("museum-admin.html",),
+            "/mc-calc": ("mc-calc.html",),
+        }
+        parts = clean_pages.get(path) or Path(path.lstrip("/")).parts
         if not parts:
             parts = ("index.html",)
         if any(part.startswith(".") or part in ("..", "server", "scripts", "tests", "docs", "deploy", "files") for part in parts):
@@ -959,11 +1412,26 @@ class Handler(BaseHTTPRequestHandler):
             raise APIError(404, "not_found", "Not found.")
         if parts[0] not in public_dirs and not (len(parts) == 1 and parts[0] in allowed_root):
             raise APIError(404, "not_found", "Not found.")
-        root = self.service.config.public_root.resolve()
-        if any(root.joinpath(*parts[:i]).is_symlink() for i in range(1, len(parts) + 1)):
+        if parts[0] == "logs" and len(parts) == 2:
+            base = self.service.config.effective_logs_dir().resolve()
+            rel = (parts[1],)
+        elif parts[:2] == ("images", "gallery") and len(parts) == 3:
+            base = self.service.config.effective_gallery_dir().resolve()
+            rel = (parts[2],)
+        elif parts[:2] == ("images", "gallery-preview") and len(parts) == 3:
+            base = self.service.config.effective_preview_dir().resolve()
+            rel = (parts[2],)
+        elif parts == ("audio", "museum.mp3"):
+            audio_target = self.service.config.effective_audio_file()
+            base = audio_target.parent.resolve()
+            rel = (audio_target.name,)
+        else:
+            base = self.service.config.public_root.resolve()
+            rel = parts
+        if any(base.joinpath(*rel[:i]).is_symlink() for i in range(1, len(rel) + 1)):
             raise APIError(404, "not_found", "Not found.")
-        target = root.joinpath(*parts).resolve()
-        if not target.is_relative_to(root) or not target.is_file():
+        target = base.joinpath(*rel).resolve()
+        if not target.is_relative_to(base) or not target.is_file():
             raise APIError(404, "not_found", "Not found.")
         # Large originals/audio stream in chunks. Internal files cannot be exposed via symlinks.
         content_type = mimetypes.guess_type(target.name)[0] or "application/octet-stream"
@@ -987,6 +1455,9 @@ def main(argv=None):
     parser.add_argument("--db", type=Path, required=True)
     parser.add_argument("--public-root", type=Path, default=Path(__file__).resolve().parents[1])
     parser.add_argument("--gallery-index", type=Path)
+    parser.add_argument("--preview-dir", type=Path)
+    parser.add_argument("--logs-dir", type=Path)
+    parser.add_argument("--audio-file", type=Path)
     parser.add_argument("--origin", default=os.environ.get("MUSEUM_ORIGIN"))
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--dev-static", action="store_true")
@@ -1016,7 +1487,19 @@ def main(argv=None):
         except FileExistsError:
             pass
         secret = secret_path.read_text().strip().encode()
-    config = Config(db=args.db, public_root=args.public_root, gallery_index=args.gallery_index or args.public_root / "images/gallery/index.json", secret=secret, origin=args.origin or (f"http://127.0.0.1:{args.port}" if args.dev_static else "https://eytle.cn"), dev_static=args.dev_static, trust_proxy=args.trust_proxy, pow_bits=args.pow_bits)
+    config = Config(
+        db=args.db,
+        public_root=args.public_root,
+        gallery_index=args.gallery_index or args.public_root / "images/gallery/index.json",
+        secret=secret,
+        origin=args.origin or (f"http://127.0.0.1:{args.port}" if args.dev_static else "https://eytle.cn"),
+        dev_static=args.dev_static,
+        trust_proxy=args.trust_proxy,
+        pow_bits=args.pow_bits,
+        logs_dir=args.logs_dir,
+        preview_dir=args.preview_dir,
+        audio_file=args.audio_file,
+    )
     try:
         service = Guestbook(config)
         if args.action == "serve":
