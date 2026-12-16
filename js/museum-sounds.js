@@ -9,6 +9,7 @@ const IMPACTS = {
   artwork: { duration: .38, modes: [96, 183, 347, 610], decay: .065, ring: .34, noise: .9 },
   lamp: { duration: .58, modes: [238, 563, 1091, 1867], decay: .14, ring: .54, noise: .55 },
   plaque: { duration: .43, modes: [514, 947, 1719, 2861], decay: .1, ring: .52, noise: .45 },
+  stand: { duration: .48, modes: [168, 395, 891, 1580], decay: .12, ring: .49, noise: .62 },
   title: { duration: .34, modes: [793, 1429, 2531, 3947], decay: .075, ring: .46, noise: .38 },
 };
 

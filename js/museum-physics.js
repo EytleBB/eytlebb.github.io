@@ -1,15 +1,18 @@
 import * as CANNON from './vendor/cannon-es-0.20.0/cannon-es.js';
+import { STAND_PARTS } from './museum-plaque-layout.js?v=landings-20261216';
+import { displayTop } from './museum-basin.js?v=landings-20261216';
 
 export const MAX_DEBRIS = 64;
 const STEP = 1 / 120;
 const MAX_DISTANCE = 88;
 
 // Only detached props become dynamic bodies. Sleeping props still occupy a slot.
-export function createMuseumPhysics({ halfWidth = 3, floorY = .006, ceilingY = 6.7, onFloorImpact } = {}) {
+export function createMuseumPhysics({ halfWidth = 3, floorY = .006, ceilingY = 6.7, onFloorImpact, displays } = {}) {
   let world = null, rear = null, front = null, floor = null, accumulator = 0;
   const bodyEntities = new Map();
   const entities = [];
   const ribs = new Map();
+  const walls = new Map();
   let ribStations = [];
   let rearZ = 72, frontZ = null;
 
@@ -71,6 +74,67 @@ export function createMuseumPhysics({ halfWidth = 3, floorY = .006, ceilingY = 6
     }
   }
 
+  // The open gallery has no continuous wall at x = +/-3. Build compound
+  // colliders only near loose objects, following recycled display transforms.
+  function syncDisplays() {
+    for (const slot of displays) {
+      const centre = slot.parent.position.z + slot.pic.position.z;
+      const old = walls.get(slot);
+      const near = slot.parent.visible && entities.some(item => Math.abs(item.body.position.z - centre) < 6);
+      const mask = (slot.stand.visible ? 1 : 0) | (slot.frame.visible ? 2 : 0) |
+        (slot.titlePlaque.visible ? 4 : 0) | (slot.fixtures[0]?.group.visible ? 8 : 0) |
+        (slot.fixtures[1]?.group.visible ? 16 : 0);
+      if (old && near && old.centre === centre && old.mask === mask && old.layout === slot.layoutKey) continue;
+      if (old) {
+        world.removeBody(old.body);
+        walls.delete(slot);
+      }
+      if (!near) continue;
+      const { side, span, rise } = slot;
+      const body = new CANNON.Body({ mass: 0, position: new CANNON.Vec3(side * 3.12, 0, centre) });
+      function box(x, y, z, hx, hy, hz, angle = 0) {
+        const rotation = new CANNON.Quaternion();
+        rotation.setFromEuler(0, angle, 0);
+        body.addShape(new CANNON.Box(new CANNON.Vec3(hx, hy, hz)),
+          new CANNON.Vec3(x - side * 3.12, y, z - slot.pic.position.z), rotation);
+      }
+      const height = (displayTop(0) + 0.028) * rise;
+      box(side * 3.12, height / 2, slot.pic.position.z, 0.12, height / 2, 1.67 * span);
+      for (const end of [-1, 1]) {
+        let x = 3.12, z = 1.67 * span;
+        for (let i = 1; i <= 6; i++) {
+          const t = 1.18 * i / 6;
+          const nx = 3.7 - 0.58 * Math.cos(t * 1.43), nz = (1.67 + 0.58 * Math.sin(t * 1.43)) * span;
+          const h = (displayTop(1.67 + t) + 0.028) * rise;
+          box(side * (x + nx) / 2, h / 2, slot.pic.position.z + end * (z + nz) / 2,
+            0.12, h / 2, Math.hypot(nx - x, nz - z) / 2 + 0.02, side * end * Math.atan2(nx - x, nz - z));
+          x = nx;
+          z = nz;
+        }
+      }
+      if (slot.stand.visible) {
+        const p = slot.stand.position;
+        for (const { centre: c, size } of STAND_PARTS) {
+          box(p.x - side * c[2], c[1], p.z, size[2] / 2, size[1] / 2, size[0] / 2);
+        }
+      }
+      for (const fixture of slot.fixtures) {
+        if (fixture.group.visible) for (const b of fixture.boxes) box(b.x, b.y, b.z, b.hx, b.hy, b.hz);
+      }
+      for (const mesh of [slot.frame, slot.titlePlaque]) {
+        if (!mesh.visible) continue;
+        const geometry = mesh.userData.frameMesh?.geometry || mesh.geometry;
+        if (!geometry.boundingBox) geometry.computeBoundingBox();
+        const { min, max } = geometry.boundingBox;
+        const p = mesh.position;
+        box(p.x - side * (min.z + max.z) / 2, p.y, p.z, (max.z - min.z) / 2,
+          (max.y - min.y) / 2, (max.x - min.x) / 2);
+      }
+      world.addBody(body);
+      walls.set(slot, { centre, mask, layout: slot.layoutKey, body });
+    }
+  }
+
   function remove(entity) {
     const index = entities.indexOf(entity);
     if (index < 0) return;
@@ -80,17 +144,20 @@ export function createMuseumPhysics({ halfWidth = 3, floorY = .006, ceilingY = 6
     entity.onRemove?.();
   }
 
-  function add({ owner, kind, position, quaternion, halfExtents, mass, onRemove }) {
+  function add({ owner, kind, position, quaternion, halfExtents, parts, mass, onRemove }) {
     ensureWorld();
     // FIFO is creation order; re-hitting a body never makes it newer.
     while (entities.length >= MAX_DEBRIS) remove(entities[0]);
     const body = new CANNON.Body({
-      mass, shape: new CANNON.Box(new CANNON.Vec3(...halfExtents)),
+      mass,
       position: new CANNON.Vec3(position.x, position.y, position.z),
       quaternion: new CANNON.Quaternion(quaternion.x, quaternion.y, quaternion.z, quaternion.w),
       linearDamping: .12, angularDamping: .22,
       allowSleep: true, sleepSpeedLimit: .12, sleepTimeLimit: .9,
     });
+    if (parts?.length) {
+      for (const part of parts) body.addShape(new CANNON.Box(new CANNON.Vec3(...part.half)), new CANNON.Vec3(...part.offset));
+    } else body.addShape(new CANNON.Box(new CANNON.Vec3(...halfExtents)));
     world.addBody(body);
     const entity = { owner, kind, body, onRemove, lastImpactAt: -Infinity,
       impactVelocity: new CANNON.Vec3(), impactRotation: new CANNON.Vec3(), impactSpeed: 0,
@@ -117,6 +184,15 @@ export function createMuseumPhysics({ halfWidth = 3, floorY = .006, ceilingY = 6
     const relative = new CANNON.Vec3(point.x - body.position.x, point.y - body.position.y, point.z - body.position.z);
     impulse.scale(body.mass, impulse);
     body.applyImpulse(impulse, relative);
+    // The light hooks over the cap. Release its rear foot upwards while
+    // the barrel swings into the room, otherwise the bracket wedges in place.
+    if (detachSide && entity.kind === 'lamp' && body.shapes.length > 1) {
+      body.angularVelocity.x *= 0.25;
+      body.angularVelocity.y *= 0.25;
+      body.angularVelocity.z = detachSide * (heavy ? 5.25 : 4.4);
+      body.velocity.x = -detachSide * (heavy ? 0.8 : 0.58);
+      body.velocity.y = Math.max(body.velocity.y, 1);
+    }
     // Bound energy under repeated hits, especially very thin name plates.
     const angularSpeed = body.angularVelocity.length();
     if (angularSpeed > 9) body.angularVelocity.scale(9 / angularSpeed, body.angularVelocity);
@@ -155,6 +231,7 @@ export function createMuseumPhysics({ halfWidth = 3, floorY = .006, ceilingY = 6
     }
     if (!world || !entities.length || !Number.isFinite(dt) || dt <= 0) { accumulator = 0; return; }
     if (entities.every(entity => entity.body.sleepState === CANNON.Body.SLEEPING)) { accumulator = 0; return; }
+    if (displays) syncDisplays();
     accumulator += Math.min(dt, .1);
     while (accumulator + 1e-10 >= STEP) {
       if (onFloorImpact) for (const entity of entities) {
@@ -191,7 +268,7 @@ export function createMuseumPhysics({ halfWidth = 3, floorY = .006, ceilingY = 6
     },
     dispose() {
       for (const entity of [...entities]) remove(entity);
-      world = null; rear = null; front = null; floor = null; accumulator = 0; ribs.clear(); bodyEntities.clear();
+      world = null; rear = null; front = null; floor = null; accumulator = 0; ribs.clear(); walls.clear(); bodyEntities.clear();
     },
   };
 }

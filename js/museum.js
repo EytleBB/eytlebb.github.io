@@ -6,21 +6,21 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
-import { createMuseumArchitecture } from './museum-architecture.js?v=walnut-20261216';
-import { createBasin, pictureAim, screenRadius } from './museum-basin.js?v=eaves-20261216';
-import { createMuseumPlayer } from './museum-player.js?v=splash-20261216';
+import { createMuseumArchitecture } from './museum-architecture.js?v=landings-20261216';
+import { createBasin, pictureAim, screenRadius, ROOM_RADIUS } from './museum-basin.js?v=landings-20261216';
+import { createMuseumPlayer } from './museum-player.js?v=landings-20261216';
 import { createMuseumTouchControls, museumFocusDistance } from './museum-touch.js?v=museum-release-20260927';
 import { createMuseumFullscreen } from './museum-fullscreen.js?v=museum-release-20260927';
 import { createMuseumFrameScheduler } from './museum-performance.js?v=museum-release-20260927';
 import { createMuseumBloomOcclusion } from './museum-bloom-occlusion.js?v=museum-release-20260927';
 import { createMuseumFixtureBatch } from './museum-fixture-batch.js?v=museum-release-20260927';
 import { createMuseumAtmosphere } from './museum-atmosphere.js?v=splash-20261216';
-import { createMuseumPlaques } from './museum-plaques.js?v=museum-release-20260927';
-import { PLAQUE_FOCUS_DISTANCE } from './museum-plaque-layout.js?v=museum-release-20260927';
+import { createMuseumPlaques } from './museum-plaques.js?v=landings-20261216';
+import { PLAQUE_FOCUS_DISTANCE } from './museum-plaque-layout.js?v=landings-20261216';
 import { createMuseumGuestbook } from './museum-guestbook.js?v=museum-release-20260927';
 import { createMuseumKnifeController } from './museum-knife.js?v=museum-release-20260927';
-import { createMuseumSounds } from './museum-sounds.js?v=splash-20261216';
-import { createMuseumDestruction } from './museum-destruction.js?v=frame-back-20261216';
+import { createMuseumSounds } from './museum-sounds.js?v=landings-20261216';
+import { createMuseumDestruction } from './museum-destruction.js?v=landings-20261216';
 import { createMuseumHorror } from './museum-horror.js?v=horror-intensity-20261003';
 import { createMuseumHorrorPresence } from './museum-horror-presence.js?v=horror-intensity-20261003';
 import { createMuseumHorrorPresenceAudio } from './museum-horror-presence-audio.js?v=horror-intensity-20261003';
@@ -394,7 +394,7 @@ camera.position.set(0, EYE_Y, SPAWN_Z);
 const museumSounds = createMuseumSounds({ context: audioListener.context, output: audioListener.getInput(),
   listenerPosition: camera.position });
 const destruction = createMuseumDestruction({
-  scene, camera, reach: ART_INTERACT_DISTANCE, halfWidth: HALL_HALF_WIDTH,
+  scene, camera, reach: ART_INTERACT_DISTANCE, halfWidth: ROOM_RADIUS - 0.4,
   onAdd(root) { bloomOcclusion?.addObject(root); museumHorror?.applyDebris(root); },
   onRemove(root) { bloomOcclusion?.removeObject(root); museumHorror?.releaseDebris(root); },
   onFloorImpact: impact => museumSounds.floorImpact(impact),
@@ -1232,7 +1232,7 @@ function fitArtwork(pic, frame, tex, imageIndex) {
     const frameX = frameXForSide(slot.side, metrics);
     slot.frame.position.x = frameX;
     slot.pic.position.x = pictureXForFrame(slot.side, frameX, metrics);
-    slot.span = slot.resizeDisplay(w / ART_MAX_W, h / ART_H);
+    Object.assign(slot, slot.resizeDisplay(w / ART_MAX_W, h / ART_H));
     resizePictureLight(slot, w, h);
     const border = frameBorder(h);
     slot.shadow.scale.set(w + 2 * border + 0.32, h + 2 * border + 0.32, 1);
@@ -1341,10 +1341,10 @@ function makeArtwork(parent, side, localZ, imageIndex, createDisplay) {
   const slot = { pic, frame, shadow, parent, side, fixtures: [],
     resizeDisplay: createDisplay(side, localZ) };
   pic.userData.slot = slot;
-  plaques.attach(slot);
+  plaques.attach(slot, architecture.materials);
   plaques.layout(slot, 2, 0.062);
   artMeshes.push(slot.plaque);
-  slot.span = slot.resizeDisplay(2 / ART_MAX_W, 1);
+  Object.assign(slot, slot.resizeDisplay(2 / ART_MAX_W, 1));
   resizePictureLight(slot, 2, ART_H);
   setArtTexture(slot, imageIndex);
   destruction.registerSlot(slot);
@@ -1497,6 +1497,32 @@ function ensurePictureLightFixtures(slot) {
   }
 }
 
+// Use short sections along the arch so the opening below it stays clear.
+// The boxes are in the fixture group's coordinates until it comes loose.
+function fixtureBoxes(fixture) {
+  const boxes = [];
+  function enclose(a, b, r) {
+    boxes.push({
+      x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, z: (a.z + b.z) / 2,
+      hx: Math.abs(b.x - a.x) / 2 + r, hy: Math.abs(b.y - a.y) / 2 + r, hz: Math.abs(b.z - a.z) / 2 + r,
+    });
+  }
+  const { base, armA, head } = fixture;
+  // Account for the recessed fastener and sample the tight bend at the cap.
+  boxes.push({ ...base.position, hx: 0.023, hy: 0.124, hz: 0.043 });
+  armA.updateMatrix();
+  const path = armA.geometry.parameters.path;
+  let from = path.getPoint(0).applyMatrix4(armA.matrix);
+  for (const t of [0.041, 0.09, 0.17, 0.26, 0.36, 0.5, 0.64, 0.75, 0.86, 0.93, 1]) {
+    const to = path.getPoint(t).applyMatrix4(armA.matrix);
+    enclose(from, to, 0.017);
+    from = to;
+  }
+  const axis = new THREE.Vector3(0, 0.06, 0).applyQuaternion(head.quaternion);
+  enclose(head.position.clone().sub(axis), head.position.clone().add(axis), 0.058);
+  return boxes;
+}
+
 function positionPictureLightFixture(slot, fixture, artW, artH, zOffset, count, active) {
   if (fixture.broken) return;
   fixture.group.visible = fixture.lightActive = active;
@@ -1517,6 +1543,7 @@ function positionPictureLightFixture(slot, fixture, artW, artH, zOffset, count, 
   fixture.knuckle.position.copy(joint);
   fixture.head.position.copy(joint).addScaledVector(aim, 0.118);
   alignObjectToVector(fixture.head, new THREE.Vector3(0, 1, 0), aim);
+  fixture.boxes = fixtureBoxes(fixture);
   for (const [part, distance] of [[fixture.rim, 0.05], [fixture.lens, 0.074], [fixture.glow, 0.088]]) {
     part.position.copy(fixture.head.position).addScaledVector(aim, distance);
     alignObjectToVector(part, new THREE.Vector3(0, 0, 1), aim);
@@ -1848,6 +1875,7 @@ let touchPlaying = false;
 const isLocked = () => TOUCH_MODE ? touchPlaying : document.pointerLockElement === canvas;
 const player = createMuseumPlayer({ eyeHeight: EYE_Y, halfWidth: 5.9,
   basin: createBasin({ origin: REAR_WALL_OFFSET, spacing: ART_SPACING, chunks,
+    bodies: destruction.bodies,
     enabled: () => !museumHorror?.active,
     splash: architecture.splash,
   }), rearLimitZ: () => getRearWallZ() - 0.6,

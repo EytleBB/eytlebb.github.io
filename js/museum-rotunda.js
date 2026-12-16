@@ -1,8 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { PLAQUE_WIDTH, PLAQUE_HEIGHT, plaquePlacement } from './museum-plaque-layout.js?v=guestbook-20260922-r2';
 
-import { screenRadius, ROOM_RADIUS, SCREEN_HEIGHT } from './museum-basin.js?v=eaves-20261216';
+import { screenRadius, ROOM_RADIUS, SCREEN_HEIGHT, displayTop } from './museum-basin.js?v=landings-20261216';
 
 const turn = 2 * Math.PI;
 
@@ -73,13 +72,10 @@ export function buildDisplay(m, halfWidth) {
     const span = Math.min(Math.abs(t), 1.67) + (0.7 - depth) * Math.sin(angle);
     return [x, y, Math.sign(t) * span];
   }
-  function leafTop(t) {
-    return 3.16 - 0.62 * Math.pow(Math.abs(t) / 2.85, 5);
-  }
   function wrap(material, start, end) {
     const strip = skin(material, 64, 1, (u, v) => {
       const t = 5.7 * (u - 0.5);
-      const [y0, d0] = start(leafTop(t)), [y1, d1] = end(leafTop(t));
+      const [y0, d0] = start(displayTop(t)), [y1, d1] = end(displayTop(t));
       return leaf(t, THREE.MathUtils.lerp(y0, y1, v), THREE.MathUtils.lerp(d0, d1, v));
     });
     // An X+Z projection reverses direction on the left return. Accumulate
@@ -109,7 +105,7 @@ export function buildDisplay(m, halfWidth) {
   wrap(m.shadow, () => [0, 0.23], () => [0.22, 0.23]);
   for (const end of [-2.85, 2.85]) {
     skin(m.shadow, 1, 1, (u, v) => leaf(end, 0.22 * v, 0.095 + u * 0.135));
-    skin(m.gold, 1, 1, (u, v) => leaf(end, 0.22 + v * (leafTop(end) - 0.192), u * 0.24));
+    skin(m.gold, 1, 1, (u, v) => leaf(end, 0.22 + v * (displayTop(end) - 0.192), u * 0.24));
   }
   return finish();
 }
@@ -186,18 +182,6 @@ export function buildRotunda({ materials: m, halfWidth, ceilingY, chunkLength },
       const z = -chunkLength * i / 96;
       return [side * (screenRadius(z, half) - 0.14), 0.12, z];
     }), 0.022);
-
-    for (const z of [-half / 2, -half * 1.5]) {
-      // The small writing lectern stands in the gap beyond the curved return.
-      const label = plaquePlacement(side, 0, 0, z, halfWidth);
-      const footX = label.x + side * 0.074;
-      add(m.gold, new THREE.BoxGeometry(0.058, PLAQUE_HEIGHT + 0.022, PLAQUE_WIDTH + 0.022)
-        .translate(label.x + side * 0.034, label.y, label.z));
-      add(m.shadow, new THREE.BoxGeometry(0.046, label.y, 0.078)
-        .translate(footX, label.y / 2, label.z));
-      add(m.gold, new THREE.BoxGeometry(0.16, 0.035, 0.32).translate(footX, 0.0175, label.z));
-
-    }
 
     // Flush bronze transition between the stone and the sloping pool bed.
     add(m.gold, new THREE.BoxGeometry(0.066, 0.014, chunkLength)

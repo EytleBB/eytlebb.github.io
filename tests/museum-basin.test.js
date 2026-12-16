@@ -7,7 +7,9 @@ async function visitor(side, z, x = 0) {
   const { createBasin } = await ready;
   const { createMuseumPlayer } = await movement;
   const splashes = [];
-  const slots = [-3.5,-10.5].map(z => ({ side, span: 1, pic: { position: { z } } }));
+  const { plaquePlacement } = await import('../js/museum-plaque-layout.js');
+  const slots = [-3.5, -10.5].map(z => ({ side, span: 1, pic: { position: { z } },
+    stand: { visible: true, position: plaquePlacement(side, 0, 0, z) } }));
   const basin = createBasin({ origin: 0, spacing: 7, chunks: [{ group: { position: { z: 0 } }, slots }],
     enabled: () => true, splash: impact => splashes.push(impact) });
   const player = createMuseumPlayer({ halfWidth: 5.9, basin });

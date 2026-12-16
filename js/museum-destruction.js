@@ -1,10 +1,11 @@
 import * as THREE from 'three';
-import { createMuseumPhysics } from './museum-physics.js?v=horror-finale-20260926';
+import { createMuseumPhysics } from './museum-physics.js?v=landings-20261216';
 
 const LAMP_PARTS = ['base', 'armA', 'armB', 'knuckle', 'head', 'rim', 'lens', 'glow'];
 
 export function createMuseumDestruction({ scene, camera, reach = 3.5, halfWidth = 3, onAdd, onRemove, onFloorImpact, onBreak }) {
-  const physics = createMuseumPhysics({ halfWidth, onFloorImpact });
+  const displays = [];
+  const physics = createMuseumPhysics({ halfWidth, onFloorImpact, displays });
   const records = [];
   const debris = new Map();
   const raycaster = new THREE.Raycaster();
@@ -27,6 +28,10 @@ export function createMuseumDestruction({ scene, camera, reach = 3.5, halfWidth 
       add('title', [slot.titlePlaque]),
       ...slot.fixtures.map(fixture => add('lamp', LAMP_PARTS.map(part => fixture[part]), fixture)),
     ];
+    if (slot.stand) {
+      displays.push(slot);
+      slot.destructibles.push(add('stand', [slot.stand]));
+    }
   }
 
   function available(record) {
@@ -46,7 +51,11 @@ export function createMuseumDestruction({ scene, camera, reach = 3.5, halfWidth 
     const reference = record.fixture?.group || record.roots[0];
     reference.updateWorldMatrix(true, true);
     inverse.copy(reference.matrixWorld).invert();
-    for (const sourceRoot of record.roots) {
+    // A loose label can come off on its own. Breaking the post instead takes
+    // any label still attached to it along as part of the same rigid body.
+    record.carriesPlaque = record.kind === 'stand' && record.slot.plaque.visible;
+    const sources = record.carriesPlaque ? [...record.roots, record.slot.plaque] : record.roots;
+    for (const sourceRoot of sources) {
       sourceRoot.updateWorldMatrix(true, true);
       sourceRoot.traverse(source => {
         if (!source.isMesh || !source.visible) return;
@@ -57,7 +66,7 @@ export function createMuseumDestruction({ scene, camera, reach = 3.5, halfWidth 
         matrix.multiplyMatrices(inverse, source.matrixWorld);
         matrix.decompose(copy.position, copy.quaternion, copy.scale);
         copy.userData.museumSurface = source === record.slot.pic ? 'artwork'
-          : record.kind === 'plaque' ? 'plaque' : record.kind === 'title' ? 'name' : null;
+          : source === record.slot.plaque ? 'plaque' : record.kind === 'title' ? 'name' : null;
         copy.castShadow = true; copy.receiveShadow = true;
         // Lamp source layers are disabled by instancing; detached meshes render normally.
         copy.layers.set(0);
@@ -75,7 +84,7 @@ export function createMuseumDestruction({ scene, camera, reach = 3.5, halfWidth 
       ownedMaterials.add(edge); ownedGeometries.add(geometry);
       face.geometry = geometry;
       face.material = [edge, edge, edge, edge, face.material, edge];
-      face.position.z -= .014;
+      face.position.z += .014;
     } else if (record.kind === 'artwork') {
       const backing = new THREE.MeshStandardMaterial({ color: 0x302a22, roughness: .95 });
       ownedMaterials.add(backing);
@@ -90,6 +99,17 @@ export function createMuseumDestruction({ scene, camera, reach = 3.5, halfWidth 
     bounds.setFromObject(root);
     bounds.getSize(size); bounds.getCenter(midpoint);
     for (const child of root.children) child.position.sub(midpoint);
+    let parts;
+    if (record.kind === 'stand') {
+      parts = root.children.filter(child => child.geometry.type === 'BoxGeometry').map(child => {
+        const { width, height, depth } = child.geometry.parameters;
+        return { offset: child.position.toArray(), half: [width / 2, height / 2, depth / 2] };
+      });
+    } else if (record.fixture?.boxes) {
+      parts = record.fixture.boxes.map(b => ({
+        offset: [b.x - midpoint.x, b.y - midpoint.y, b.z - midpoint.z], half: [b.hx, b.hy, b.hz],
+      }));
+    }
     root.position.copy(midpoint).applyMatrix4(reference.matrixWorld);
     reference.matrixWorld.decompose(worldPosition, root.quaternion, scale);
     root.scale.copy(scale);
@@ -99,6 +119,7 @@ export function createMuseumDestruction({ scene, camera, reach = 3.5, halfWidth 
     record.visible = record.roots.map(source => source.visible);
     if (record.fixture) record.fixtureState = { visible: record.fixture.group.visible, lightActive: record.fixture.lightActive };
     record.roots.forEach(source => { source.visible = false; });
+    if (record.carriesPlaque) record.slot.plaque.visible = false;
     record.broken = true;
     if (record.fixture) {
       record.fixture.broken = true;
@@ -106,10 +127,10 @@ export function createMuseumDestruction({ scene, camera, reach = 3.5, halfWidth 
       record.fixture.lightActive = false;
     }
     const mass = record.kind === 'artwork' ? Math.max(1.2, size.x * size.y * 2.8)
-      : record.kind === 'lamp' ? .9 : record.kind === 'plaque' ? .3 : .18;
+      : record.kind === 'stand' ? 2.1 : record.kind === 'lamp' ? .9 : record.kind === 'plaque' ? .3 : .18;
     const item = { root, record, imageIndex: record.kind === 'artwork' ? record.slot.imageIndex : null };
     const entity = physics.add({
-      owner: record.slot, kind: record.kind, position: root.position, quaternion: root.quaternion,
+      owner: record.slot, kind: record.kind, position: root.position, quaternion: root.quaternion, parts,
       halfExtents: [Math.max(.014, size.x * scale.x / 2), Math.max(.014, size.y * scale.y / 2), Math.max(.014, size.z * scale.z / 2)], mass,
       onRemove() {
         onRemove?.(root);
@@ -165,6 +186,7 @@ export function createMuseumDestruction({ scene, camera, reach = 3.5, halfWidth 
     for (const record of slot.destructibles || []) {
       if (!record.broken) continue;
       record.roots.forEach((root, i) => { root.visible = record.visible[i]; });
+      if (record.carriesPlaque) record.slot.plaque.visible = true;
       if (record.fixture) {
         record.fixture.broken = false;
         record.fixture.group.visible = record.fixtureState.visible;
@@ -179,7 +201,7 @@ export function createMuseumDestruction({ scene, camera, reach = 3.5, halfWidth 
     removeSlotDebris(slot) { physics.removeOwner(slot); },
     resetChunk(chunk) { chunk.slots.forEach(resetSlot); },
     protectTextures(indices) { for (const item of debris.values()) if (item.imageIndex !== null) indices.add(item.imageIndex); },
-    syncHall(chunks, rearZ, frontZ = null) { physics.syncHall(chunks.flatMap(chunk => [chunk.group.position.z, chunk.group.position.z - 7]), rearZ, frontZ); },
+    syncHall(chunks, rearZ, frontZ = null) { physics.syncHall(displays.length ? [] : chunks.flatMap(chunk => [chunk.group.position.z, chunk.group.position.z - 7]), rearZ, frontZ); },
     update(dt) {
       physics.update(dt, camera.position.z);
       for (const { root, entity } of debris.values()) {
@@ -190,6 +212,6 @@ export function createMuseumDestruction({ scene, camera, reach = 3.5, halfWidth 
     forEachDebris(callback) { for (const item of debris.values()) callback(item.root); },
     get count() { return debris.size; },
     get bodies() { return physics.entities; },
-    dispose() { physics.dispose(); records.length = 0; },
+    dispose() { physics.dispose(); displays.length = records.length = 0; },
   };
 }

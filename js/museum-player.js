@@ -50,6 +50,8 @@ export function createMuseumPlayer(options = {}) {
   let accumulator = 0;
   let jumpWasDown = false;
   let jumpPending = false;
+  let approachSpeed = Infinity, climb = null;
+  let landingTime = 0, onLedge = false;
 
   function rearLimit() {
     const value = typeof config.rearLimitZ === 'function'
@@ -65,7 +67,7 @@ export function createMuseumPlayer(options = {}) {
     return Number.isFinite(value) ? value : -Infinity;
   }
 
-  function clampToHall() {
+  function clampToHall(previousFeet = feetY) {
     if (position.x > xLimit) {
       position.x = xLimit;
       if (velocity.x > 0) velocity.x = 0;
@@ -73,7 +75,7 @@ export function createMuseumPlayer(options = {}) {
       position.x = -xLimit;
       if (velocity.x < 0) velocity.x = 0;
     }
-    basin?.constrain(position, velocity);
+    const contacts = basin?.constrain(position, velocity, feetY, previousFeet, state.grounded, eyeHeight);
     const front = frontLimit();
     if (position.z < front) {
       position.z = front;
@@ -84,6 +86,7 @@ export function createMuseumPlayer(options = {}) {
       position.z = back;
       if (velocity.z > 0) velocity.z = 0;
     }
+    return contacts;
   }
 
   function reset(pose = {}) {
@@ -99,11 +102,19 @@ export function createMuseumPlayer(options = {}) {
     state.grounded = feetY === 0;
     state.crouched = false;
     state.speed = 0;
-    clampToHall();
-    depth = basin?.depth(position.x) || 0;
+    approachSpeed = Infinity;
+    climb = null;
+    landingTime = 0;
+    onLedge = false;
+    const contacts = clampToHall();
+    const ground = -(basin?.depth(position.x) || 0);
+    const floor = Math.max(ground, contacts?.floor ?? -Infinity);
+    if (feetY === 0 || feetY <= floor + 0.001) feetY = floor;
+    state.grounded = feetY === floor;
+    depth = Math.max(0, -feetY);
     stride = wakeDistance = 0;
     foot = 1;
-    position.y -= depth;
+    position.y = feetY + eyeHeight;
     Object.assign(previous, position);
     Object.assign(viewPosition, position);
     return state;
@@ -169,9 +180,18 @@ export function createMuseumPlayer(options = {}) {
         }
       }
 
-      if (intentLength > 0) {
+      landingTime = Math.max(0, landingTime - step);
+      // A jump from a narrow support must first clear the curved return.
+      // Keep lateral control, then allow a longer stride towards the wall.
+      const climbing = climb && wishZ * climb.wallSide < -0.35;
+      const rising = climbing && feetY < climb.clearance && velocity.y > 0;
+      if (rising) {
+        velocity.z = 0;
+        velocity.x = Math.max(-1, Math.min(1, (climb.wallSide * climb.wallX - position.x) * 8));
+      } else if (intentLength > 0) {
         const projectedSpeed = velocity.x * wishX + velocity.z * wishZ;
-        const wishSpeed = state.grounded ? desiredSpeed / (1 + depth * 4.5) : Math.min(desiredSpeed, config.airWishSpeed);
+        const wishSpeed = state.grounded ? Math.min(landingTime ? 0.45 : Infinity, desiredSpeed / (1 + depth * 4.5))
+          : Math.min(desiredSpeed, climbing ? 3.65 : config.airWishSpeed, approachSpeed);
         const availableSpeed = wishSpeed - projectedSpeed;
         if (availableSpeed > 0) {
           const acceleration = state.grounded ? config.groundAcceleration : config.airAcceleration;
@@ -189,32 +209,59 @@ export function createMuseumPlayer(options = {}) {
         velocity.z *= scale;
       }
 
-      // A held Space repeats on landing; queued edges still preserve quick taps.
-      if ((jumpDown || jumpPending) && state.grounded) {
-        feetY = -depth;
-        velocity.y = config.jumpSpeed;
+      // Repeating on the floor is useful. A narrow landing waits for another press.
+      if ((jumpPending || (jumpDown && !onLedge)) && state.grounded) {
+        landingTime = 0;
+        const target = basin?.jumpTarget(position, feetY, wishX, wishZ);
+        climb = target?.wallSide ? target : null;
+        velocity.y = target ? Math.sqrt(2 * config.gravity * target.height) : config.jumpSpeed;
+        // Limit run-up momentum on a short approach to the narrow plaque.
+        // The actual landing still requires crossing its top while descending.
+        approachSpeed = target ? Math.max(0.85, target.approach / 0.7) : Infinity;
+        const speed = Math.hypot(velocity.x, velocity.z);
+        if (speed > approachSpeed) {
+          velocity.x *= approachSpeed / speed;
+          velocity.z *= approachSpeed / speed;
+        }
         state.grounded = false;
       }
       jumpPending = false;
       position.x += velocity.x * step;
       position.z += velocity.z * step;
       const airborne = !state.grounded;
-      const aboveSurface = feetY > 0;
-      let entrySpeed = 0;
+      const previousFeet = feetY;
       if (airborne) {
         // Constant-acceleration integration avoids jump-height drift.
         feetY += velocity.y * step - 0.5 * config.gravity * step * step;
         velocity.y -= config.gravity * step;
-        if (aboveSurface && feetY <= 0 && basin?.depth(position.x)) entrySpeed = -velocity.y;
-        if (feetY <= -(basin?.depth(position.x) || 0)) {
-          feetY = 0;
-          velocity.y = 0;
-          state.grounded = true;
-        }
       }
-      clampToHall();
+      const contacts = clampToHall(previousFeet);
+      const water = basin?.depth(position.x) || 0;
+      const floor = Math.max(-water, contacts?.floor ?? -Infinity);
+      const roof = basin?.headroom(position.x, position.z) ?? Infinity;
+      const limit = Math.min((contacts?.ceiling ?? Infinity) - eyeHeight - 0.1, roof - (climb ? 0.5 : config.crouchEyeHeight + 0.15));
+      if (velocity.y > 0 && feetY > limit) {
+        feetY = Math.max(previousFeet, limit);
+        velocity.y = 0;
+      }
+      const entrySpeed = previousFeet > 0 && feetY <= 0 && water && floor < 0 ? -velocity.y : 0;
+      // Follow ramps and shallow steps, but fall freely when a support
+      // disappears, rolls away or is left behind at the edge of a wall.
+      if (velocity.y <= 0 && feetY <= floor + (airborne ? 0 : 0.14)) {
+        onLedge = contacts?.support === 'stand' || contacts?.support === 'wall';
+        if (airborne && onLedge) {
+          landingTime = 0.18;
+          velocity.x *= 0.1;
+          velocity.z *= 0.1;
+        }
+        feetY = floor;
+        velocity.y = 0;
+        state.grounded = true;
+        approachSpeed = Infinity;
+        climb = null;
+      } else state.grounded = false;
       if (basin) {
-        const next = basin.depth(position.x);
+        const next = feetY <= 0 && floor < 0 ? water : 0;
         if (entrySpeed || (state.grounded && next > 0 && !airborne)) {
           const travel = Math.hypot(position.x - previous.x, position.z - previous.z);
           const speed = Math.hypot(velocity.x, velocity.z);
@@ -243,7 +290,7 @@ export function createMuseumPlayer(options = {}) {
         } else stride = wakeDistance = 0;
         depth = next;
       }
-      position.y = feetY + eyeHeight - (state.grounded ? depth : 0);
+      position.y = Math.min(feetY + eyeHeight, roof - 0.16);
     }
     // Interpolate the fixed simulation for smooth camera travel at any display rate.
     const alpha = Math.min(1, accumulator / step);

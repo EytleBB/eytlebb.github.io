@@ -1,3 +1,6 @@
+import { VisitorContacts } from './museum-collisions.js?v=landings-20261216';
+import { STAND_PARTS, STAND_TOP } from './museum-plaque-layout.js?v=landings-20261216';
+
 // Distances in metres, shared by the room, collision boundaries and optics.
 export const ROOM_RADIUS = 5.9;
 export const WATER_EDGE = 3.033;
@@ -23,66 +26,123 @@ export function pictureAim(width, height, centre, maxHeight) {
   return { top, reach, targetY, angle: Math.min(0.82, angle + 0.045) };
 }
 
-// Resolve a walking disc against each nearby obstacle, removing only the
-// inward component of velocity so glancing contact slides along the wall.
-function separate(p, v, x, z, radius) {
-  const dx = p.x - x, dz = p.z - z;
-  const d2 = dx * dx + dz * dz;
-  if (d2 >= radius * radius) return;
-  const d = Math.sqrt(d2);
-  const nx = d ? dx / d : 1, nz = d ? dz / d : 0;
-  p.x += nx * (radius - d);
-  p.z += nz * (radius - d);
-  const inward = Math.min(0, nx * v.x + nz * v.z);
-  v.x -= inward * nx;
-  v.z -= inward * nz;
+// The cap follows the same profile as the rendered stone, including the
+// curved ends and the height scale of this specific artwork.
+export function displayTop(t) {
+  return 3.16 - 0.62 * Math.pow(Math.abs(t) / 2.85, 5);
 }
 
-export function createBasin({ origin, spacing, chunks, enabled, splash }) {
-  function constrain(p, v) {
-    const side = Math.sign(p.x);
-    if (Math.abs(p.x) < 2.6) return;
-    if (!enabled()) {
-      p.x = side * 2.6;
-      if (v.x * side > 0) v.x = 0;
-      return;
+function displayContact(hit, slot, centre) {
+  const { side, span, rise = 1 } = slot;
+  const along = (hit.p.z - centre) / span;
+  const angle = Math.max(0, Math.min(1.18 * 1.43, Math.atan2(Math.abs(along) - 1.67, 3.7 - Math.abs(hit.p.x))));
+  const x = side * (3.7 - 0.58 * Math.cos(angle));
+  const z = centre + Math.sign(along) * span * (Math.min(Math.abs(along), 1.67) + 0.58 * Math.sin(angle));
+  const dx = hit.p.x - x, dz = hit.p.z - z;
+  const distance = Math.hypot(dx, dz);
+  const top = (displayTop(angle ? 1.67 + angle / 1.43 : along) + 0.028) * rise;
+  // Keep the existing clearance in front of the prints at walking height.
+  const margin = hit.feet > 1.3 ? 0.31 : angle ? 0.36 : 0.52;
+  if (distance >= margin || hit.above(top, 'wall')) return;
+  hit.slide(distance ? dx / distance : -side, distance ? dz / distance : 0, margin - distance);
+}
+
+export function createBasin({ origin, spacing, chunks, enabled, splash, bodies = [] }) {
+  const contacts = new VisitorContacts();
+  const jump = { height: 0, approach: Infinity, wallSide: 0, wallX: 3.12, clearance: displayTop(0) + 0.03 };
+
+  function jumpTarget(p, feet, wishX, wishZ) {
+    if (!enabled()) return null;
+    if (contacts.support === 'stand') {
+      jump.height = 1.94;
+      jump.wallSide = Math.sign(p.x);
+      jump.approach = Infinity;
+      return jump;
     }
+    if (feet > 0.45) return null;
+    let nearest = 3;
+    for (const chunk of chunks) {
+      if (chunk.group.visible === false) continue;
+      for (const slot of chunk.slots) {
+        if (!slot.stand?.visible) continue;
+        const target = slot.stand.position;
+        const dx = target.x - slot.side * STAND_PARTS[0].centre[2] - p.x;
+        const dz = chunk.group.position.z + target.z - p.z;
+        const distance = Math.hypot(dx, dz);
+        if (distance >= nearest) continue;
+        // Only boost a jump right beside the stand or approaching its face.
+        if (distance > 0.56 && (dx * wishX + dz * wishZ <= 0 ||
+            Math.abs(dx * wishZ - dz * wishX) > 0.45 * Math.hypot(wishX, wishZ))) continue;
+        nearest = distance;
+      }
+    }
+    if (nearest === 3) return null;
+    jump.wallSide = 0;
+    jump.height = STAND_TOP + 0.34 - feet;
+    jump.approach = nearest;
+    return jump;
+  }
+
+  function constrain(p, v, feet = 0, previousFeet = feet, grounded = true, height = 1.65) {
+    contacts.begin(p, v, feet, previousFeet, grounded, height);
+    for (const item of bodies) contacts.debris(item.body);
+    const side = Math.sign(p.x);
     const dz = p.z - origin;
-    const outside = screenRadius(dz, spacing) - 0.40;
+    const open = enabled();
+    const outside = open ? screenRadius(dz, spacing) - 0.40 : 2.6;
     if (Math.abs(p.x) > outside) {
       p.x = side * outside;
       if (v.x * side > 0) v.x = 0;
     }
-    if (Math.abs(p.x) > 4.16) return;
-    for (const chunk of chunks) {
-      const z = p.z - chunk.group.position.z;
-      if (z > 0 || z < -2 * spacing) continue;
-      for (const slot of chunk.slots) {
-        if (slot.side !== side) continue;
-        const centre = chunk.group.position.z + slot.pic.position.z;
-        const along = p.z - centre;
-        if (Math.abs(along) > 3) continue;
-        const span = slot.span;
-        const flat = 1.67 * span;
-        const nearest = Math.max(-flat, Math.min(flat, along));
-        separate(p, v, side * 3.12, centre + nearest, 0.52);
-        // Curved returns are a quarter ellipse around the display ends.
-        const end = Math.sign(along);
-        if (Math.abs(along) > flat) {
-          const a = Math.min(1.69, Math.atan2((Math.abs(along) - flat) / span, 3.7 - Math.abs(p.x)));
-          separate(p, v, side * (3.7 - 0.58 * Math.cos(a)),
-            centre + end * (flat + 0.58 * Math.sin(a) * span), 0.36);
+    if (Math.abs(p.x) > 1.1 && Math.abs(p.x) < 4.16) {
+      for (const chunk of chunks) {
+        const offset = chunk.group.position.z;
+        if (chunk.group.visible === false || p.z > offset || p.z < offset - 2 * spacing) continue;
+        for (const slot of chunk.slots) {
+          if (slot.side !== side) continue;
+          const centre = offset + slot.pic.position.z;
+          if (Math.abs(p.z - centre) > 3.1) continue;
+          if (open) {
+            displayContact(contacts, slot, centre);
+            if (slot.stand?.visible) {
+              const { x, z } = slot.stand.position;
+              for (const part of STAND_PARTS) {
+                const { centre: c, size } = part;
+                contacts.box(x - side * c[2], c[1], offset + z, size[2] / 2, size[1] / 2, size[0] / 2,
+                  part === STAND_PARTS[0] ? 'stand' : 'base', 0.23);
+              }
+            }
+          }
+          if (contacts.head > 2.3) {
+            for (const fixture of slot.fixtures || []) {
+              if (!fixture.group.visible || fixture.broken) continue;
+              for (const b of fixture.boxes) {
+                contacts.box(b.x, b.y, offset + b.z, b.hx, b.hy, b.hz, 'lamp');
+              }
+            }
+          }
         }
-        separate(p, v, side * 3.05, centre + side * 2.4, 0.33);
       }
     }
+    return contacts;
   }
+
+  // Leave headroom beneath the lowered ring around each dome. The visitor
+  // ducks as the ceiling sweeps down over the two outer ends of a display.
+  function headroom(x, z) {
+    const localZ = z - origin;
+    const dz = localZ - spacing * (2 * Math.floor(localZ / (2 * spacing)) + 1);
+    const radius = Math.hypot(x / 4.65, dz / 6.38);
+    if (radius < 0.94) return 6.7 - 1.48 * radius ** 2 - 0.64 * radius ** 4;
+    return Math.max(3.89, 4.88 - 6.5 * (radius - 0.94));
+  }
+
   function depth(x) {
     if (!enabled()) return 0;
     const t = Math.min(1, Math.max(0, (Math.abs(x) - WATER_EDGE) / 0.48));
     return WATER_DEPTH * t * t * (3 - 2 * t);
   }
-  return { constrain, depth, splash };
+  return { constrain, depth, splash, jumpTarget, headroom };
 }
 
 // Two independent, world-anchored height fields in one texture. A moving

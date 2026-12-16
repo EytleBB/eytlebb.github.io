@@ -4,7 +4,8 @@
 <nav><button id="drop">Drop four props</button><button id="settle">Settle</button><button id="kick">Kick rubble</button><button id="checks">Run lifecycle checks</button><button id="reset">Reset</button><pre id="status">Loading</pre></nav>
 <script type="module">
 import * as THREE from 'three';
-import { createMuseumDestruction } from '../js/museum-destruction.js?v=destruction-20260926';
+import { createMuseumDestruction } from '../js/museum-destruction.js?v=landings-20261216';
+import { createMuseumPlaques } from '../js/museum-plaques.js?v=landings-20261216';
 import { createMuseumFixtureBatch } from '../js/museum-fixture-batch.js';
 const scene=new THREE.Scene();scene.background=new THREE.Color(0x142127);
 scene.add(new THREE.HemisphereLight(0xffffff,0x35404a,3));
@@ -59,7 +60,40 @@ function kick(){
  const p=new THREE.Vector3().copy(entity.body.position);camera.position.copy(p).add(new THREE.Vector3(-1,1,1));camera.lookAt(p);camera.updateMatrixWorld();
  const count=physics.count;assert(physics.strike('heavy'),'rubble not hittable');assert(physics.count===count,'rehit allocated body');view();render();status.textContent='Rubble struck again; body count unchanged: '+count;run();
 }
+function checkStand(){
+ const local=createMuseumDestruction({scene,camera,halfWidth:5.5});
+ const labels=createMuseumPlaques({lang:'en'});
+ const parent=new THREE.Group();scene.add(parent);
+ const frame=new THREE.Group(),pic=new THREE.Group();parent.add(frame,pic);
+ frame.visible=pic.visible=false;
+ const exhibit={parent,frame,pic,fixtures:[],side:1,span:.8,rise:1};
+ labels.attach(exhibit,{gold,shadow:gold});
+ labels.layout(exhibit,1,.04);
+ exhibit.plaque.material=label;exhibit.titlePlaque.material=label;
+ local.registerSlot(exhibit);
+ function breakPost(){
+  aim(exhibit.stand.children[1]);
+  assert(local.strike('heavy')&&local.bodies.at(-1).kind==='stand','stand was not hit');
+  assert(!exhibit.stand.visible&&!exhibit.plaque.visible,'floating plaque or stand');
+  assert(local.bodies.at(-1).body.shapes.length===3,'missing stand collider');
+ }
+ breakPost();
+ assert(local.count===1,'mounted plaque and stand should fall together');
+ for(let i=0;i<720;i++)local.update(1/120);
+ assert(local.bodies[0].body.position.y<.3,'stand failed to fall');
+ local.resetSlot(exhibit);
+ assert(exhibit.stand.visible&&exhibit.plaque.visible,'stand did not reset');
+ aim(exhibit.plaque);
+ assert(local.strike('light')&&!exhibit.plaque.visible&&exhibit.stand.visible,'label must detach independently');
+ for(let i=0;i<240;i++)local.update(1/120);
+ breakPost();
+ assert(local.count===2,'independent label and stand drops');
+ local.resetSlot(exhibit);
+ assert(exhibit.stand.visible&&exhibit.plaque.visible&&!local.count,'label-first reset failed');
+ local.dispose();scene.remove(parent);
+}
 function checks(){
+ checkStand();
  cancelAnimationFrame(raf);physics.resetSlot(slot);aim(slot.pic,4);assert(!physics.strike('light'),'attack exceeded reach');aim(slot.pic,3.4);assert(physics.strike('light'),'in-range attack missed');
  physics.resetSlot(slot);assert(slot.pic.visible&&slot.frame.visible,'art not restored');assert(slot.fixtures[0].lightActive,'lamp not restored');
  const baseline=scene.children.length,slots=[];
