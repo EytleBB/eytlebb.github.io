@@ -78,6 +78,8 @@ async function createControls(touch = false) {
     document.emit('pointerlockchange');
   };
   const context = vm.createContext({
+    createBasin: (await import('../js/museum-basin.js')).createBasin,
+    REAR_WALL_OFFSET: 52, ART_SPACING: 7, chunks: [], architecture: { updateWater() {} },
     createMuseumPlayer, document, window, canvas, camera, museumKnife,
     TOUCH_MODE: touch, touchControls: null,
     museumFullscreen: touch ? { enter() { context.fullscreenRequests++; }, toggle() {}, state: () => ({}) } : null,

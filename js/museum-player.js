@@ -43,6 +43,9 @@ export function createMuseumPlayer(options = {}) {
   const velocity = { x: 0, y: 0, z: 0 };
   const state = { position: viewPosition, velocity, grounded: true, crouched: false, speed: 0 };
   let feetY = 0;
+  let stride = 0, foot = 1;
+  let depth = 0;
+  const basin = config.basin;
   let eyeHeight = config.eyeHeight;
   let accumulator = 0;
   let jumpWasDown = false;
@@ -70,6 +73,7 @@ export function createMuseumPlayer(options = {}) {
       position.x = -xLimit;
       if (velocity.x < 0) velocity.x = 0;
     }
+    basin?.constrain(position, velocity);
     const front = frontLimit();
     if (position.z < front) {
       position.z = front;
@@ -96,6 +100,9 @@ export function createMuseumPlayer(options = {}) {
     state.crouched = false;
     state.speed = 0;
     clampToHall();
+    depth = basin?.depth(position.x) || 0;
+    stride = 0;
+    position.y -= depth;
     Object.assign(previous, position);
     Object.assign(viewPosition, position);
     return state;
@@ -163,7 +170,7 @@ export function createMuseumPlayer(options = {}) {
 
       if (intentLength > 0) {
         const projectedSpeed = velocity.x * wishX + velocity.z * wishZ;
-        const wishSpeed = state.grounded ? desiredSpeed : Math.min(desiredSpeed, config.airWishSpeed);
+        const wishSpeed = state.grounded ? desiredSpeed / (1 + depth * 4.5) : Math.min(desiredSpeed, config.airWishSpeed);
         const availableSpeed = wishSpeed - projectedSpeed;
         if (availableSpeed > 0) {
           const acceleration = state.grounded ? config.groundAcceleration : config.airAcceleration;
@@ -183,24 +190,42 @@ export function createMuseumPlayer(options = {}) {
 
       // A held Space repeats on landing; queued edges still preserve quick taps.
       if ((jumpDown || jumpPending) && state.grounded) {
+        feetY = -depth;
         velocity.y = config.jumpSpeed;
         state.grounded = false;
       }
       jumpPending = false;
       position.x += velocity.x * step;
       position.z += velocity.z * step;
-      if (!state.grounded) {
+      const airborne = !state.grounded;
+      if (airborne) {
         // Constant-acceleration integration avoids jump-height drift.
         feetY += velocity.y * step - 0.5 * config.gravity * step * step;
         velocity.y -= config.gravity * step;
-        if (feetY <= 0) {
+        if (feetY <= -(basin?.depth(position.x) || 0)) {
           feetY = 0;
           velocity.y = 0;
           state.grounded = true;
         }
       }
-      position.y = feetY + eyeHeight;
       clampToHall();
+      if (basin) {
+        const next = basin.depth(position.x);
+        if (state.grounded && next > 0) {
+          stride += Math.hypot(position.x - previous.x, position.z - previous.z);
+          const speed = Math.hypot(velocity.x, velocity.z);
+          if (airborne || (depth < 0.015 && next >= 0.015) || stride >= 0.43 + 0.08 * speed) {
+            const power = (airborne ? 1.8 : 0.38 + speed * 0.28) * Math.min(1, next / 0.045);
+            const offset = 0.095 * foot / Math.max(speed, 0.01);
+            const x = position.x - velocity.z * offset;
+            basin.splash(basin.depth(x) ? x : position.x, position.z + velocity.x * offset, power);
+            foot *= -1;
+            stride = 0;
+          }
+        } else stride = 0;
+        depth = next;
+      }
+      position.y = feetY + eyeHeight - (state.grounded ? depth : 0);
     }
     // Interpolate the fixed simulation for smooth camera travel at any display rate.
     const alpha = Math.min(1, accumulator / step);
