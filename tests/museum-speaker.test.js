@@ -26,11 +26,19 @@ async function pool() {
     setRefDistance() {}
     setMaxDistance() {}
     setRolloffFactor() {}
+    setFilter(node) { this.filter = node; }
     getWorldPosition(out) {
       const { x, z } = this.parent.position;
       return out.set(x, .6, z);
     }
   }
+  const context = {
+    currentTime: 1,
+    createGain() {
+      const targets = [];
+      return { targets, gain: { setTargetAtTime: (...args) => targets.push(args) } };
+    },
+  };
   const position = new Vector().set(0, 1.65, -12);
   const api = vm.runInNewContext([
     source.slice(source.indexOf('const SPEAKER_SPACING ='), source.indexOf('const MUSEUM_MUSIC_URL =')),
@@ -38,7 +46,7 @@ async function pool() {
     'buildSpeakerPool(); ({ updateSpeakerPool, speakerZForIndex, SPEAKER_WALL_X })',
   ].join('\n'), {
     CHUNK_LEN: 14, ART_SPACING: 7, SPAWN_Z: 0, REAR_WALL_OFFSET: 58 * 2 / 3 + 14, screenRadius,
-    audioListener: { context: { currentTime: 1 } }, camera: { position }, scene: { add() {} },
+    audioListener: { context }, camera: { position }, scene: { add() {} },
     speakerRigs: rigs, brokenSpeakers: new Map(),
     THREE: { Vector3: Vector, PositionalAudio: Sound, MathUtils: { smoothstep: (v, a, b) => {
       const t = Math.max(0, Math.min(1, (v - a) / (b - a)));
@@ -48,7 +56,7 @@ async function pool() {
       speaker: {}, base: {}, shade: {} }),
     destruction: { registerSpeaker(rig, onDamage) { rig.damage = onDamage; rigs.push(rig); } },
   });
-  return { rigs, api, move(i, x = 0, y = 1.65) {
+  return { rigs, api, context, move(i, x = 0, y = 1.65) {
     position.set(x, y, api.speakerZForIndex(i));
     api.updateSpeakerPool();
   } };
@@ -67,9 +75,28 @@ test('music is 1.2 times the previous gain and gets louder approaching the drive
   const standing = first.volume;
   move(0, 4, 1);
   assert.ok(1.08 < aisle && aisle < standing && standing < first.volume);
-  const count = first.sound.events.length;
+  const count = first.sound.filter.targets.length;
   api.updateSpeakerPool();
-  assert.equal(first.sound.events.length, count, 'standing still does not reschedule fades');
+  assert.equal(first.sound.filter.targets.length, count, 'standing still does not reschedule gain changes');
+});
+
+test('moving near a speaker retargets its level without interrupting the output fade', async () => {
+  const { rigs, context, move } = await pool();
+  const [first, next] = rigs;
+  assert.equal(first.sound.panner.panningModel, 'HRTF');
+  for (let frame = 1; frame <= 120; frame++) {
+    context.currentTime = 1 + frame / 120;
+    move(0, frame / 30);
+    const [level, time, smoothing] = first.sound.filter.targets.at(-1);
+    assert.equal(level, first.volume);
+    assert.equal(time, context.currentTime);
+    assert.ok(smoothing > 0 && smoothing < .05);
+  }
+  assert.deepEqual(first.sound.events, [[1, 1.12]], 'only the initial fade-in runs while moving');
+  assert.deepEqual(next.sound.events, []);
+  move(1, -4);
+  assert.deepEqual(first.sound.events.at(-1), [0, 2.12]);
+  assert.deepEqual(next.sound.events, [[1, 2.12]]);
 });
 
 test('breaking a speaker cuts only its own music and damage follows the hall location across pool reuse', async () => {

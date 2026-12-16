@@ -644,6 +644,7 @@ const SPEAKER_REF_DISTANCE = 4;
 const SPEAKER_EDGE_GAIN = 0.18;
 const SPEAKER_ROLLOFF = 1 - SPEAKER_EDGE_GAIN;
 const SPEAKER_CROSSFADE_SECONDS = 0.12;
+const SPEAKER_GAIN_TIME_CONSTANT = 0.02;
 const MUSEUM_MUSIC_VOLUME = 0.90 * 1.2;
 const MUSEUM_MUSIC_URL = 'audio/museum.mp3';
 const ART_H = 1.64;           // artwork height (width derives from aspect)
@@ -786,11 +787,20 @@ function setSpeakerRigIndex(rig, index) {
   rig.group.rotation.y = -side * Math.PI / 2;
 }
 
-function rampSpeakerVolume(rig, volume, seconds) {
+function setSpeakerVolume(rig, volume, fadeSeconds = SPEAKER_CROSSFADE_SECONDS) {
   if (rig.volume === volume) return;
+  const wasAudible = rig.volume > 0;
   rig.volume = volume;
-  const gain = rig.sound.gain.gain;
   const now = audioListener.context.currentTime;
+
+  // Retarget the current level continuously. Cancelling an unfinished linear
+  // ramp on every movement frame can briefly drop the gain towards zero.
+  if (volume > 0) rig.level.gain.setTargetAtTime(volume, now, SPEAKER_GAIN_TIME_CONSTANT);
+  if (wasAudible === (volume > 0)) return;
+
+  // Keep room handoffs and destruction on a separate, post-panner fade so
+  // even a pending proximity change cannot unmute a broken speaker.
+  const gain = rig.sound.gain.gain;
   if (typeof gain.cancelAndHoldAtTime === 'function') {
     gain.cancelAndHoldAtTime(now);
   } else {
@@ -798,7 +808,7 @@ function rampSpeakerVolume(rig, volume, seconds) {
     gain.cancelScheduledValues(now);
     gain.setValueAtTime(current, now);
   }
-  gain.linearRampToValueAtTime(volume, now + seconds);
+  gain.linearRampToValueAtTime(volume > 0 ? 1 : 0, now + fadeSeconds);
 }
 
 function makeSpeakerRig() {
@@ -809,17 +819,19 @@ function makeSpeakerRig() {
   sound.setRefDistance(SPEAKER_REF_DISTANCE);
   sound.setMaxDistance(SPEAKER_COVERAGE_DISTANCE);
   sound.setRolloffFactor(SPEAKER_ROLLOFF);
+  const level = audioListener.context.createGain();
+  sound.setFilter(level);
   sound.gain.gain.value = 0;
   sound.position.copy(rig.driver);
   rig.group.add(sound);
   scene.add(rig.group);
-  Object.assign(rig, { sound, volume: 0, index: null });
+  Object.assign(rig, { sound, level, volume: 0, index: null });
   destruction.registerSpeaker(rig, () => {
     rig.shade.visible = rig.base.visible;
     brokenSpeakers.set(rig.index, rig.base.visible ? 'speaker' : 'base');
     // Cut only this outlet. Leave the shared track running in sync for the
     // next room, including when the horror mix replaces its source node.
-    rampSpeakerVolume(rig, 0, .008);
+    setSpeakerVolume(rig, 0, .008);
   });
 }
 
@@ -843,14 +855,14 @@ function updateSpeakerPool() {
   const activeIndex = nearestDistance <= SPEAKER_COVERAGE_DISTANCE ? nearestIndex : null;
   for (const rig of speakerRigs) {
     if (rig.index !== activeIndex || !rig.speaker.visible) {
-      rampSpeakerVolume(rig, 0, SPEAKER_CROSSFADE_SECONDS);
+      setSpeakerVolume(rig, 0);
       continue;
     }
     rig.sound.getWorldPosition(sourcePosition);
     const distance = camera.position.distanceTo(sourcePosition);
     const near = 1 - THREE.MathUtils.smoothstep(distance, .8, 7);
     const volume = MUSEUM_MUSIC_VOLUME * (1 + near * .6);
-    rampSpeakerVolume(rig, volume, rig.volume ? .035 : SPEAKER_CROSSFADE_SECONDS);
+    setSpeakerVolume(rig, volume);
   }
 }
 
