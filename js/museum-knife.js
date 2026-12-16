@@ -1,3 +1,5 @@
+import { waitForGpu } from './museum-performance.js?v=museum-warmup-20261216';
+
 // Adapted from the supplied classic-knife-v6-right-hand.html demo.
 // The model and pose rendering stay in a transparent canvas over the museum.
 /* V6 — classic knife + right white fabric glove only. No environment or UI dependencies. */
@@ -114,7 +116,15 @@ class KnifeDemo {
   for(const n of ['uMVP','uModel','uBase','uMetal','uRough','uNormalScale','uBaseMap','uMRMap','uNormalMap','uHasBase','uHasMR','uHasNormal','uSurface','uMatte','uIntensity'])this.loc[n]=this.gl.getUniformLocation(this.program,n);
   const gl=this.gl;gl.useProgram(this.program);gl.uniform1i(this.loc.uBaseMap,0);gl.uniform1i(this.loc.uMRMap,1);gl.uniform1i(this.loc.uNormalMap,2);gl.enable(gl.DEPTH_TEST);gl.disable(gl.CULL_FACE);
   this.uploadModel();this.resizeObserver=new ResizeObserver(()=>{this.resize();if(this.loaded)this.render();});this.resizeObserver.observe(canvas);this.resize();
-  this.ready=this.loadTextures().then(()=>{this.loaded=true;this.render();return this;});
+  this.ready = this.loadTextures().then(async () => {
+    this.loaded = true;
+    // Exercise the actual meshes and textures while the overlay is hidden.
+    // Clear it again without advancing a pose or consuming any player input.
+    this.render(true);
+    this.render();
+    await waitForGpu(gl);
+    return this;
+  });
  }
  programFrom(v,f){const gl=this.gl,p=gl.createProgram();for(const [type,code] of [[gl.VERTEX_SHADER,v],[gl.FRAGMENT_SHADER,f]]){const s=gl.createShader(type);gl.shaderSource(s,code);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(s));gl.attachShader(p,s);gl.deleteShader(s);}gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(p));return p;}
  upload(g,mat){
@@ -178,10 +188,10 @@ class KnifeDemo {
   return pose;
  }
 
- render(){if(!this.loaded)return;const gl=this.gl,c=this.canvas,aspect=c.width/c.height;
+ render(prewarm = false){if(!this.loaded)return;const gl=this.gl,c=this.canvas,aspect=c.width/c.height;
   gl.viewport(0,0,c.width,c.height);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.useProgram(this.program);
   gl.uniform1i(this.loc.uMatte,this.horror?1:0);gl.uniform1f(this.loc.uIntensity,this.intensity??1);
-  if(this.state!=='hidden'){
+  if(prewarm || this.state!=='hidden'){
    // V4: keep the reference orientation while anchoring the grip in screen space.
    // A fixed horizontal FOV made the same knife tiny in portrait and clipped in
    // ultrawide layouts. Camera FOV and the right grip anchor share one layout.
@@ -500,7 +510,8 @@ export function createMuseumKnifeController(canvas, { onStrike, onSwing } = {}) 
   }
 
   function load() {
-    if (loading || demo) return;
+    if (loading) return loading;
+    if (demo) return Promise.resolve();
     loading = fetch(KNIFE_MODEL_URL)
       .then(response => {
         if (!response.ok) throw new Error(`Knife model: ${response.status}`);
@@ -515,8 +526,8 @@ export function createMuseumKnifeController(canvas, { onStrike, onSwing } = {}) 
         demo.intensity = intensity;
         if (equipped) draw();
       })
-      .catch(error => { console.warn('Museum knife unavailable', error); })
       .finally(() => { loading = null; });
+    return loading;
   }
 
   function equip() {
@@ -525,7 +536,7 @@ export function createMuseumKnifeController(canvas, { onStrike, onSwing } = {}) 
     equipped = true;
     if (demo) {
       if (changed) draw();
-    } else load();
+    } else load().catch(error => console.warn('Museum knife unavailable', error));
   }
 
   function stow() {
@@ -542,6 +553,7 @@ export function createMuseumKnifeController(canvas, { onStrike, onSwing } = {}) 
 
   return {
     get equipped() { return equipped; },
+    preload: load,
     equip,
     stow,
     clearAttackInput,

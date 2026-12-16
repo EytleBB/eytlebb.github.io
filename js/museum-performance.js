@@ -2,6 +2,27 @@
 // quality remain owned by the renderer and are never changed here.
 const FRAME_RATES = [60, 90, 120];
 
+// Drawing queues work on the GPU. Keep the loading UI responsive until the
+// commands on this particular WebGL2 context have actually completed.
+export async function waitForGpu(gl) {
+  const fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+  if (!fence) {
+    gl.finish();
+    return;
+  }
+  try {
+    gl.flush();
+    let status;
+    do {
+      await new Promise(requestAnimationFrame);
+      status = gl.clientWaitSync(fence, 0, 0);
+    } while (status === gl.TIMEOUT_EXPIRED);
+    if (status === gl.WAIT_FAILED && !gl.isContextLost()) gl.finish();
+  } finally {
+    gl.deleteSync(fence);
+  }
+}
+
 export function createMuseumFrameScheduler({ fps = 60 } = {}) {
   let frameRate = FRAME_RATES.includes(fps) ? fps : 60;
   let nextFrameAt = null;

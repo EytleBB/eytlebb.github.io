@@ -7,7 +7,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>This is Eytle</title>
   <link rel="icon" href="images/favicon.png" />
-  <link rel="stylesheet" href="css/museum.css?v=museum-ui-copy-20261216" />
+  <link rel="stylesheet" href="css/museum.css?v=museum-warmup-20261216" />
   <link rel="stylesheet" href="css/museum-guestbook.css?v=museum-ui-20261216" />
   <link rel="stylesheet" href="css/museum-touch.css?v=museum-ui-20261216" />
   <link rel="stylesheet" href="css/museum-horror.css?v=museum-ui-20261216" />
@@ -62,7 +62,7 @@
       <div class="sub" id="enter-sub"></div>
       <div class="enter-action">
         <button class="go" id="enter-go" disabled></button>
-        <div class="prog" id="enter-prog" role="status" aria-live="polite"></div>
+        <div class="prog" id="enter-prog" role="status" aria-live="polite">0%</div>
       </div>
       <div class="enter-options">
         <button type="button" class="touch-button" id="enter-fullscreen" aria-pressed="false" hidden>全屏</button>
@@ -96,7 +96,7 @@
   </div>
 
   <script type="module">
-    import('./js/museum.js?v=museum-ui-copy-20261216').catch(() => {
+    import('./js/museum.js?v=museum-warmup-20261216').catch(() => {
       let lang = 'zh';
       try { lang = localStorage.getItem('lang') || 'zh'; } catch {}
       const copy = lang === 'en'

@@ -34,6 +34,8 @@ button, input, select { font:inherit; color:inherit; }
 button, summary, select { cursor:pointer; }
 :where(button, summary, a, input, select):focus-visible { outline:2px solid var(--champagne); outline-offset:4px; }
 #scene-canvas { display:block; width:100vw; height:100vh; }
+/* Keep the warmup camera views behind the loading screen. */
+body:has(#enter-go:disabled) #scene-canvas { visibility:hidden; }
 #knife-canvas { position:fixed; inset:0; z-index:8; display:block; width:100vw; height:100vh; pointer-events:none; visibility:hidden; }
 body.locked:not(.focused):not(.knife-hidden) #knife-canvas { visibility:visible; }
 
@@ -112,8 +114,7 @@ body.locked:not(.focused):not(.knife-hidden) #knife-canvas { visibility:visible;
 }
 #enter .prog::before, #enter .prog::after { content:''; position:absolute; bottom:0; left:0; height:1px; }
 #enter .prog::before { width:100%; background:var(--line); }
-#enter .prog::after { width:26%; background:var(--champagne); animation:loading-light 1.9s ease-in-out infinite alternate; }
-@keyframes loading-light { from { transform:translateX(0); } to { transform:translateX(285%); } }
+#enter .prog::after { width:var(--progress,0%); background:var(--champagne); }
 .enter-options { display:flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:0 26px; margin-top:8px; }
 .gallery-fallback { text-decoration:underline; text-decoration-color:var(--line); text-underline-offset:6px; }
 .gallery-fallback:hover { text-decoration-color:currentColor; }

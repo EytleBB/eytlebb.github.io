@@ -4,8 +4,8 @@ import { LIGHTING_LAYOUT } from './museum-lighting-layout.js?v=lighting-20260922
 import { buildRotunda, buildDisplay, buildRelief, DOME_X, DOME_Z, SOFFIT_OFFSET } from './museum-rotunda.js?v=landings-20261216';
 import { createStarlight } from './museum-starlight.js?v=landings-20261216';
 
-import { createWater, waterShader } from './museum-water.js?v=landings-20261216';
-import { ROOM_RADIUS, WATER_EDGE } from './museum-basin.js?v=landings-20261216';
+import { createWater, waterShader } from './museum-water.js?v=museum-warmup-20261216';
+import { ROOM_RADIUS, WATER_EDGE } from './museum-basin.js?v=museum-warmup-20261216';
 
 export function createMuseumArchitecture({ scene, renderer, camera, halfWidth, ceilingY, chunkLength }) {
   const width = halfWidth * 4; // Walking lane and two recessed galleries.
@@ -409,6 +409,10 @@ export function createMuseumArchitecture({ scene, renderer, camera, halfWidth, c
   function updateWater(dt, z) {
     if (reflectionsEnabled && water) water.update(dt, z, reflection.material.uniforms);
   }
-  return { ready: Promise.all(loading), updateWater, splash: impact => water.splash(impact),
+  function prewarmWater(render) {
+    if (!reflectionsEnabled || !water) return render();
+    water.prewarm(camera.position.z - chunkLength / 2, reflection.material.uniforms, render);
+  }
+  return { ready: Promise.all(loading), updateWater, prewarmWater, splash: impact => water.splash(impact),
     materials, attachChunk, makeFloor, makeRearWall, resize, setBlackout, setReflectionsEnabled };
 }

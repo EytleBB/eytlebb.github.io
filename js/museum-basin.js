@@ -233,6 +233,13 @@ export function createRipples(origin, spacing) {
     previous = swap;
   }
 
+  function reset() {
+    height.fill(0);
+    previous.fill(0);
+    pixels.fill(128);
+    remaining = accumulator = 0;
+  }
+
   function update(dt, z) {
     if (!remaining) return false;
     follow(z);
@@ -241,16 +248,11 @@ export function createRipples(origin, spacing) {
     while (accumulator >= 1 && remaining) {
       advance();
       accumulator--;
-      if (!--remaining) {
-        pixels.fill(128);
-        height.fill(0);
-        previous.fill(0);
-        accumulator = 0;
-      }
+      if (!--remaining) reset();
     }
     return true;
   }
-  return { pixels, disturb, update, get start() { return start; } };
+  return { pixels, disturb, update, reset, get start() { return start; } };
 }
 
 // Resolve ejection into the direction of travel and a perpendicular axis.

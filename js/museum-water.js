@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { createRipples, GRID, ROWS, SCALE, WATER_EDGE, WATER_DEPTH, screenRadius, sprayVelocity } from './museum-basin.js?v=landings-20261216';
+import { createRipples, GRID, ROWS, SCALE, WATER_EDGE, WATER_DEPTH, screenRadius, sprayVelocity } from './museum-basin.js?v=museum-warmup-20261216';
 
 const gravity = 9.81;
 const level = 0.006;
@@ -96,7 +96,12 @@ function createSheets() {
     geometry.setDrawRange(0, n * segments * (rings - 1) * 6);
     position.needsUpdate = opacity.needsUpdate = true;
   }
-  return { mesh, launch, update };
+  function reset() {
+    sheets.length = 0;
+    mesh.visible = false;
+    geometry.setDrawRange(0, 0);
+  }
+  return { mesh, launch, update, reset };
 }
 
 export function createWater(scene, origin, spacing) {
@@ -176,7 +181,26 @@ export function createWater(scene, origin, spacing) {
       waves.needsUpdate = true;
     }
   }
-  return { splash, update, waves, spray };
+  // The sheet and drop meshes are normally hidden. Submit one real splash
+  // through both the reflection and main passes, then leave the pool still.
+  function prewarm(z, uniforms, render) {
+    const time = uniforms.waterTime.value;
+    const start = uniforms.waveStart.value;
+    try {
+      splash({ x: WATER_EDGE + 0.8, z, vx: 2, vz: -1, power: 1 });
+      for (let i = 0; i < 4; i++) update(1 / 60, z, uniforms);
+      render();
+    } finally {
+      sheets.reset();
+      visible.length = drops.count = 0;
+      drops.visible = false;
+      field.reset();
+      waves.needsUpdate = true;
+      uniforms.waveStart.value = start;
+      uniforms.waterTime.value = time;
+    }
+  }
+  return { splash, update, waves, spray, prewarm };
 }
 
 // Height gradients deflect both rays. Snell's law sets the optical path

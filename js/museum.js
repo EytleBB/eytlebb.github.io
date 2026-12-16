@@ -6,19 +6,19 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
-import { createMuseumArchitecture } from './museum-architecture.js?v=landings-20261216';
-import { createBasin, pictureAim, screenRadius, ROOM_RADIUS, WATER_EDGE } from './museum-basin.js?v=speaker-20261216';
+import { createMuseumArchitecture } from './museum-architecture.js?v=museum-warmup-20261216';
+import { createBasin, pictureAim, screenRadius, ROOM_RADIUS, WATER_EDGE } from './museum-basin.js?v=museum-warmup-20261216';
 import { createMuseumPlayer } from './museum-player.js?v=landings-20261216';
 import { createMuseumTouchControls, museumFocusDistance } from './museum-touch.js?v=museum-release-20260927';
 import { createMuseumFullscreen } from './museum-fullscreen.js?v=museum-release-20260927';
-import { createMuseumFrameScheduler } from './museum-performance.js?v=museum-release-20260927';
+import { createMuseumFrameScheduler, waitForGpu } from './museum-performance.js?v=museum-warmup-20261216';
 import { createMuseumBloomOcclusion } from './museum-bloom-occlusion.js?v=museum-release-20260927';
 import { createMuseumFixtureBatch } from './museum-fixture-batch.js?v=museum-release-20260927';
 import { createMuseumAtmosphere } from './museum-atmosphere.js?v=splash-20261216';
 import { createMuseumPlaques } from './museum-plaques.js?v=landings-20261216';
 import { PLAQUE_FOCUS_DISTANCE } from './museum-plaque-layout.js?v=landings-20261216';
 import { createMuseumGuestbook } from './museum-guestbook.js?v=museum-release-20260927';
-import { createMuseumKnifeController } from './museum-knife.js?v=museum-release-20260927';
+import { createMuseumKnifeController } from './museum-knife.js?v=museum-warmup-20261216';
 import { loadSpeakerModel } from './museum-speaker.js?v=speaker-20261216';
 import { createMuseumSounds } from './museum-sounds.js?v=speaker-20261216';
 import { createMuseumDestruction } from './museum-destruction.js?v=speaker-20261216';
@@ -184,8 +184,12 @@ frameLimitInput.addEventListener('change', () => {
 });
 
 let preloaded = false, entered = false;
-function setProgress(loaded, total) {
-  enterProg.textContent = T(`加载中 ${loaded} / ${total}`, `Loading ${loaded} / ${total}`, `로딩 중 ${loaded} / ${total}`);
+function setProgress(percent) {
+  if (contextLost || enterGo.hidden) return;
+  const label = `${Math.round(percent)}%`;
+  if (enterProg.textContent === label) return;
+  enterProg.textContent = label;
+  enterProg.style.setProperty('--progress', label);
 }
 function readyToEnter() {
   preloaded = true;
@@ -1842,30 +1846,34 @@ async function prewarmScene() {
   if (contextLost) return;
   recycleChunks();
   updatePictureSpotPool();
+  setProgress(70);
+  await new Promise(requestAnimationFrame);
+  if (contextLost) return;
   if (typeof renderer.compileAsync === 'function') {
     await renderer.compileAsync(scene, camera);
   } else {
     renderer.compile(scene, camera);
   }
+  setProgress(80);
   const rotations = [
-    [0, 0],
+    [0, -0.35],
     [Math.PI / 2, 0],
     [-Math.PI / 2, 0],
     [Math.PI, 0],
     [0, 0.35],
-    [0, -0.35],
+    [yaw, pitch],
   ];
-  for (const [ry, rx] of rotations) {
+  for (const [i, [ry, rx]] of rotations.entries()) {
     if (contextLost) return;
-    camera.rotation.set(0, 0, 0, 'YXZ');
-    camera.rotateY(ry);
-    camera.rotateX(rx);
+    camera.rotation.set(rx, ry, 0, 'YXZ');
     updatePictureSpotPool();
-    renderGalleryFrame();
+    if (i === 0) architecture.prewarmWater(renderGalleryFrame);
+    else renderGalleryFrame();
+    await waitForGpu(renderer.getContext());
+    setProgress(80 + 20 * (i + 1) / rotations.length);
   }
-  camera.rotation.set(0, 0, 0, 'YXZ');
-  camera.rotateY(yaw);
-  camera.rotateX(pitch);
+  // Paint the completed bar with the final camera pose ready underneath.
+  await new Promise(requestAnimationFrame);
 }
 
 /* ============================================================
@@ -2341,13 +2349,24 @@ async function boot() {
     return;
   }
   const textureCount = Math.min(INITIAL_TEXTURE_COUNT, IMAGES.length);
-  setProgress(0, textureCount);
-  let done = 0;
-  await Promise.all([architecture.ready, speakerReady, preloadInitialTextures(() => setProgress(++done, textureCount))]);
+  // Parallel asset loads share one budget. The remaining 40% covers hall
+  // construction, shader compilation and completed GPU frames.
+  let percent = 4;
+  setProgress(percent);
+  function advance(weight) {
+    percent += weight;
+    setProgress(percent);
+  }
+  await Promise.all([
+    architecture.ready.then(() => advance(4)),
+    speakerReady.then(() => advance(4)),
+    museumKnife.preload().then(() => advance(8)),
+    preloadInitialTextures(() => advance(40 / textureCount)),
+  ]);
   if (contextLost) return;
   prewarmMuseumTrack();
-  enterProg.textContent = T('正在准备展馆…', 'Preparing exhibition…', '전시 준비 중…');
   buildHall();
+  setProgress(65);
   if (PERF_STILL || PERF_AUTOWALK) {
     // Reproducible fixed/walking views for visual QA without pointer capture.
     const params = new URLSearchParams(location.search);

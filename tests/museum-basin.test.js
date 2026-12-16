@@ -93,6 +93,24 @@ test('waves spread in the impacted pool only, stay anchored while moving and set
   assert.equal(r.update(0.1, 1.5), false);
 });
 
+test('clearing the warmup leaves no waves, residual velocity or fractional step for the first visitor', async () => {
+  const { createRipples, WATER_EDGE } = await ready;
+  const field = createRipples(0, 7);
+  field.disturb(WATER_EDGE + 1, -7, 1, 2, -1);
+  field.update(1 / 40, -7);
+  assert.ok(field.pixels.some(v => v !== 128));
+  field.reset();
+  assert.equal(field.update(1 / 60, -7), false);
+  assert.ok(field.pixels.every(v => v === 128));
+  const fresh = createRipples(0, 7);
+  for (const pool of [field, fresh]) {
+    pool.disturb(-WATER_EDGE - 1, -7, 1.5, -1, 2);
+    assert.equal(pool.update(1 / 120, -7), false);
+    assert.equal(pool.update(1 / 120, -7), true);
+  }
+  assert.deepEqual(field.pixels, fresh.pixels);
+});
+
 test('picture lights cover the upper corners of both tall and wide works', async () => {
   const { pictureAim } = await ready;
   for (const [width, height] of [[0.5,1.6],[1.32,0.6],[1.3,1.64],[0.73,0.91]]) {
