@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 import { Reflector } from 'three/addons/objects/Reflector.js';
 import { LIGHTING_LAYOUT } from './museum-lighting-layout.js?v=lighting-20260922-r6';
-import { buildRotunda, buildDisplay, buildRelief } from './museum-rotunda.js?v=openhall-20261216';
-import { createStarlight } from './museum-starlight.js?v=openhall-20261216';
+import { buildRotunda, buildDisplay, buildRelief, DOME_X, DOME_Z, SOFFIT_OFFSET } from './museum-rotunda.js?v=curves-20261216';
+import { createStarlight } from './museum-starlight.js?v=curves-20261216';
 
 import { createWater, waterShader } from './museum-water.js?v=openhall-20261216';
-import { WATER_EDGE } from './museum-basin.js?v=openhall-20261216';
+import { ROOM_RADIUS, WATER_EDGE } from './museum-basin.js?v=openhall-20261216';
 
 export function createMuseumArchitecture({ scene, renderer, camera, halfWidth, ceilingY, chunkLength }) {
   const width = halfWidth * 4; // Walking lane and two recessed galleries.
@@ -107,10 +107,19 @@ export function createMuseumArchitecture({ scene, renderer, camera, halfWidth, c
       * (0.83 + 0.23 * fibre(surface.xz * 1.3));
   `);
   materials.soffit = finish(0x3d4255, 0.58, 0.38, `
-    // A cool recessed ceiling, lit from the inner lip of the opening.
-    float rim = exp(-8.0 * radial);
-    float bands = smoothstep(0.015, 0.069, abs(fract(radial * 4.0) - 0.5));
-    indirect = (amber * 0.16 * rim + vec3(0.008,0.012,0.026) * (1.0 - radial)) * bands;
+    // Trace four continuous contours in section space, independent of mesh UVs.
+    vec2 extent = vec2(${ROOM_RADIUS}, ${chunkLength / 2});
+    vec2 p = vec2(surface.x, surface.z + extent.y);
+    float inner = length(p / vec2(${DOME_X + SOFFIT_OFFSET}, ${DOME_Z + SOFFIT_OFFSET}));
+    vec2 q = p / extent;
+    float outer = pow(length(q * q * q), 1.0 / 3.0);
+    float t = clamp((inner - 1.0) / (inner - outer), 0.0, 1.0);
+    float phase = 4.0 * t;
+    float aa = max(0.027, 0.5 * fwidth(phase));
+    float d = abs(fract(phase) - 0.5);
+    float bands = 1.0 - (smoothstep(-aa, aa, d + 0.042) - smoothstep(-aa, aa, d - 0.042));
+    float rim = exp(-8.0 * t);
+    indirect = (amber * 0.16 * rim + vec3(0.008,0.012,0.026) * (1.0 - t)) * bands;
     reflectedLight.indirectDiffuse *= 0.4 + 0.6 * bands;
   `);
   materials.shell = finish(0x997955, 0.42, 0.89, `

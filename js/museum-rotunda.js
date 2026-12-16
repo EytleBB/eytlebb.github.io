@@ -10,6 +10,7 @@ const turn = 2 * Math.PI;
 // sample the same surface. x and z are normalised coordinates in its plan.
 export const DOME_X = 4.65;
 export const DOME_Z = 6.38;
+export const SOFFIT_OFFSET = 0.39;
 export function canopyHeight(x, z, ceilingY) {
   const r2 = x * x + z * z;
   return ceilingY - 1.48 * r2 - 0.64 * r2 * r2 + 0.64 * x * x;
@@ -140,12 +141,16 @@ export function buildRotunda({ materials: m, halfWidth, ceilingY, chunkLength },
   band(m.shell, -0.022, 0.24, 0.34, 0.41);
   band(m.shadow, 0.24, 0.32, 0.41, 0.35);
   band(m.warm, 0.32, 0.35, 0.35, 0.36);
-  band(m.shell, 0.35, 0.39, 0.36, 0.47);
+  band(m.shell, 0.35, SOFFIT_OFFSET, 0.36, 0.47);
   skin(m.soffit, 160, 12, (u, v) => {
-    const [x, y, z] = rim(u, 0.39, 0.47);
-    const factor = 1 / Math.max(Math.abs(x) / ROOM_RADIUS, Math.abs(z + half) / half);
-    const scale = THREE.MathUtils.lerp(1, factor, v);
-    return [x * scale, THREE.MathUtils.lerp(y, 3.89, Math.sin(v * Math.PI / 2)), (z + half) * scale - half];
+    const [x, y, z] = rim(u, SOFFIT_OFFSET, 0.47);
+    const dx = Math.abs(x) / ROOM_RADIUS, dz = Math.abs(z + half) / half;
+    // Only the footprint reaches the rectangular seam. The curved ceiling
+    // levels out on a sixth-order superellipse before reaching each corner.
+    const scale = THREE.MathUtils.lerp(1, 1 / Math.max(dx, dz), v);
+    const outer = Math.cbrt(Math.hypot(dx ** 3, dz ** 3));
+    const t = Math.min(1, (scale - 1) / (scale * (1 - outer)));
+    return [x * scale, THREE.MathUtils.lerp(y, 3.89, Math.sin(t * Math.PI / 2)), (z + half) * scale - half];
   });
 
   for (const side of [-1, 1]) {

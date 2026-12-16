@@ -37,7 +37,8 @@ function harness() {
   }
   const scene = new Group();
   const context = vm.createContext({
-    waterShader: '', WATER_EDGE: 3.033,
+    waterShader: '', WATER_EDGE: 3.033, ROOM_RADIUS: 5.9,
+    DOME_X: 4.65, DOME_Z: 6.38, SOFFIT_OFFSET: 0.39,
     THREE: { TextureLoader: class { load(path, done) { done(); return {}; } },
       MeshStandardMaterial: Material, MeshPhysicalMaterial: Material,
       MeshBasicMaterial: Material, MeshLambertMaterial: Material, Color, Mesh, Group,
