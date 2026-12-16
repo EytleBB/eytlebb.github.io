@@ -20,7 +20,7 @@ import { PLAQUE_FOCUS_DISTANCE } from './museum-plaque-layout.js?v=museum-releas
 import { createMuseumGuestbook } from './museum-guestbook.js?v=museum-release-20260927';
 import { createMuseumKnifeController } from './museum-knife.js?v=museum-release-20260927';
 import { createMuseumSounds } from './museum-sounds.js?v=splash-20261216';
-import { createMuseumDestruction } from './museum-destruction.js?v=museum-release-20260927';
+import { createMuseumDestruction } from './museum-destruction.js?v=frame-back-20261216';
 import { createMuseumHorror } from './museum-horror.js?v=horror-intensity-20261003';
 import { createMuseumHorrorPresence } from './museum-horror-presence.js?v=horror-intensity-20261003';
 import { createMuseumHorrorPresenceAudio } from './museum-horror-presence-audio.js?v=horror-intensity-20261003';
@@ -962,12 +962,17 @@ function makeTieredFrameGeometry(outerW, outerH, insetOuterW, insetOuterH, openi
     addTriangle(a, c, d);
   }
 
-  function addFlatRing(ow, oh, iw, ih, z) {
-    const ox = ow / 2, oy = oh / 2, ix = iw / 2, iy = ih / 2;
-    addQuad([-ox, iy, z], [ox, iy, z], [ox, oy, z], [-ox, oy, z]);
-    addQuad([-ox, -oy, z], [ox, -oy, z], [ox, -iy, z], [-ox, -iy, z]);
-    addQuad([-ox, -iy, z], [-ix, -iy, z], [-ix, iy, z], [-ox, iy, z]);
-    addQuad([ix, -iy, z], [ox, -iy, z], [ox, iy, z], [ix, iy, z]);
+  function addFlatRing(ow, oh, iw, ih, z, rear = false) {
+    // Mitred corners share the exact endpoints of the outer and inner walls.
+    const corners = (w, h) => [
+      [-w / 2, -h / 2, z], [w / 2, -h / 2, z], [w / 2, h / 2, z], [-w / 2, h / 2, z],
+    ];
+    const outer = corners(ow, oh), inner = corners(iw, ih);
+    for (let i = 0; i < 4; i++) {
+      const j = (i + 1) % 4;
+      if (rear) addQuad(inner[i], inner[j], outer[j], outer[i]);
+      else addQuad(outer[i], outer[j], inner[j], inner[i]);
+    }
   }
 
   function addBoundaryWalls(w, h, z0, z1, outward) {
@@ -986,6 +991,7 @@ function makeTieredFrameGeometry(outerW, outerH, insetOuterW, insetOuterH, openi
   }
 
   addFlatRing(outerW, outerH, insetOuterW, insetOuterH, outerFrontZ);
+  addFlatRing(outerW, outerH, openingW, openingH, backZ, true);
   finish = champagne;
   addFlatRing(insetOuterW, insetOuterH, openingW, openingH, insetFrontZ);
   addBoundaryWalls(outerW, outerH, backZ, outerFrontZ, true);

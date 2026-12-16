@@ -78,10 +78,12 @@ export function createMuseumDestruction({ scene, camera, reach = 3.5, halfWidth 
       face.position.z -= .014;
     } else if (record.kind === 'artwork') {
       const backing = new THREE.MeshStandardMaterial({ color: 0x302a22, roughness: .95 });
-      const geometry = new THREE.BoxGeometry(size.x * .97, size.y * .97, .018);
-      ownedMaterials.add(backing); ownedGeometries.add(geometry);
-      const panel = new THREE.Mesh(geometry, backing);
-      panel.position.set(midpoint.x, midpoint.y, bounds.min.z + .01);
+      ownedMaterials.add(backing);
+      // The cached print plane overlaps the frame opening on all four edges.
+      // Face it out of the back, just inside the rim, without owning its geometry.
+      const panel = new THREE.Mesh(record.slot.pic.geometry, backing);
+      panel.rotation.y = Math.PI;
+      panel.position.set(midpoint.x, midpoint.y, bounds.min.z + .003);
       root.add(panel);
     }
     root.updateMatrixWorld(true);
