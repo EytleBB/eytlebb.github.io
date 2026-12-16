@@ -524,6 +524,7 @@ class MuseumGuestbookHTTPTests(unittest.TestCase):
         self.assertEqual(admin.login()[0], 200)
         self.assertEqual(admin.request("POST", "/users", {"username": "Owner", "password": "strong-other-password"})[0], 400)
         self.assertEqual(admin.request("POST", "/users", {"username": "owner", "password": "strong-other-password"})[0], 409)
+        self.assertEqual(admin.request("POST", "/users", {"username": "3yt", "password": "strong-other-password"})[0], 200)
 
     def test_admin_display_votes_follow_later_public_votes_and_hidden_title(self):
         self.service.create_admin(None, "owner", "strong-owner-password")
@@ -667,9 +668,10 @@ class MuseumGuestbookHTTPTests(unittest.TestCase):
         self.assertEqual(admin.request("POST", "/logs/2026-06-01/delete", {})[0], 200)
         self.assertEqual(json.loads((self.public / "logs/index.json").read_text()), ["2026-05-12"])
 
-        # Static dev endpoint serves /logs/index.json and /museum-admin
+        # Static dev endpoint serves /logs/index.json, /admin and /museum-admin
         (self.public / "museum-admin.html").write_text("<!doctype html><title>admin</title>")
         self.assertEqual(self.client.request("GET", "/logs/index.json", full_path=True)[0], 200)
+        self.assertEqual(self.client.request("GET", "/admin", full_path=True)[0], 200)
         self.assertEqual(self.client.request("GET", "/museum-admin", full_path=True)[0], 200)
 
         # Verify actual museum-admin.html has no inline scripts/styles/handlers violating strict CSP

@@ -394,8 +394,8 @@
             <h2 class="card-subtitle">创建新管理员</h2>
             <form id="create-user" class="user-form">
               <label class="field-label">
-                <span>新账号名（小写字母开头，3–32位）</span>
-                <input class="ember-recessed field-input" name="username" required pattern="[a-z][a-z0-9_-]{2,31}" autocomplete="off" placeholder="例如 curator01">
+                <span>新账号名（小写字母或数字开头，3–32位）</span>
+                <input class="ember-recessed field-input" name="username" required pattern="[a-z0-9][a-z0-9_-]{2,31}" autocomplete="off" placeholder="例如 curator01">
               </label>
               <label class="field-label">
                 <span>初始密码（至少 12 位）</span>

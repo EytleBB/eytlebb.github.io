@@ -51,7 +51,7 @@ COOKIE_TTL = 180 * 86400
 SAFE_NAME = re.compile(r"[A-Za-z0-9_-]+\.(?:jpe?g|png|gif|webp|avif)", re.I)
 URL_TEXT = re.compile(r"(?:https?://|www\.|javascript:|data:|mailto:)", re.I)
 NONCE = re.compile(r"(?:0|[1-9][0-9]{0,19})")
-ADMIN_NAME = re.compile(r"[a-z][a-z0-9_-]{2,31}")
+ADMIN_NAME = re.compile(r"[a-z0-9][a-z0-9_-]{2,31}")
 LOG_DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 HEX_GALLERY = re.compile(r"^0x([0-9a-f]{4})$", re.I)
 GALLERY_EXT_BY_FORMAT = {"JPEG": ".jpg", "PNG": ".png", "GIF": ".gif", "WEBP": ".webp"}
@@ -548,7 +548,7 @@ class Guestbook:
 
     def create_admin(self, actor, username, password):
         if not isinstance(username, str) or not ADMIN_NAME.fullmatch(username):
-            raise APIError(400, "invalid_username", "Use 3–32 lowercase letters, numbers, underscores or hyphens, starting with a letter.")
+            raise APIError(400, "invalid_username", "Use 3–32 lowercase letters, numbers, underscores or hyphens, starting with a lowercase letter or number.")
         hashed = password_hash(password)
         with self.transaction() as db:
             if actor is None:
@@ -1389,6 +1389,7 @@ class Handler(BaseHTTPRequestHandler):
             "/gallery": ("index.html",),
             "/downloads": ("index.html",),
             "/museum": ("museum.html",),
+            "/admin": ("museum-admin.html",),
             "/museum-admin": ("museum-admin.html",),
             "/mc-calc": ("mc-calc.html",),
         }
