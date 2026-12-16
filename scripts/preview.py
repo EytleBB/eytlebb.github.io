@@ -7,8 +7,15 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 PAGES = {path: '/index.html' for path in ('/', '/projects', '/tools', '/patchlog', '/gallery', '/downloads')}
-PAGES.update({'/museum': '/museum.html', '/museum-admin': '/museum-admin.html', '/mc-calc': '/mc-calc.html'})
-LEGACY = {'/index.html': '/', '/museum.html': '/museum', '/museum-admin.html': '/museum-admin', '/mc-calc.html': '/mc-calc'}
+PAGES.update({'/museum': '/museum.html', '/admin': '/museum-admin.html', '/mc-calc': '/mc-calc.html'})
+LEGACY = {
+    '/index.html': '/',
+    '/museum.html': '/museum',
+    '/admin.html': '/admin',
+    '/museum-admin': '/admin',
+    '/museum-admin.html': '/admin',
+    '/mc-calc.html': '/mc-calc',
+}
 
 
 class Preview(SimpleHTTPRequestHandler):
