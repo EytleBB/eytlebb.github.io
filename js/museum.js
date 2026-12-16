@@ -79,11 +79,13 @@ const exitBtn = document.getElementById('exit-btn');
 const exhibitionName = T('图画展览会', 'Pictures At An Exhibition', '전람회의 그림');
 document.title = `${exhibitionName} · This is Eytle`;
 exhibitionTitle.textContent = exhibitionName;
-enterSub.textContent = TOUCH_MODE
-  ? T('左侧摇杆移动，滑动画面调整视角。对准画作或铭牌后点「查看」。横屏参观视野更宽。',
-      'Move with the left joystick and drag the view to look around. Aim at an artwork or label, then tap View. Landscape gives you a wider view.',
-      '왼쪽 조이스틱으로 이동하고 화면을 드래그하여 둘러보세요. 작품이나 안내판을 조준한 뒤 보기를 누르세요. 가로 화면에서 더 넓게 볼 수 있습니다.')
-  : T('WASD 移动，鼠标调整视角。E 或左键查看画作、打开铭牌。按住右键放大。', 'Use WASD to move and the mouse to look around. Press E or left-click to inspect artworks or open labels. Hold the right mouse button to zoom in.', 'WASD로 이동하고 마우스로 시점을 조절하세요. E 또는 왼쪽 클릭으로 작품을 보거나 안내판을 엽니다. 오른쪽 버튼을 누르고 있으면 확대됩니다.');
+if (TOUCH_MODE) {
+  enterSub.textContent = T(
+    '左侧摇杆移动，滑动画面调整视角。对准画作或铭牌后点「查看」。横屏参观视野更宽。',
+    'Move with the left joystick and drag the view to look around. Aim at an artwork or label, then tap View. Landscape gives you a wider view.',
+    '왼쪽 조이스틱으로 이동하고 화면을 드래그하여 둘러보세요. 작품이나 안내판을 조준한 뒤 보기를 누르세요. 가로 화면에서 더 넓게 볼 수 있습니다.'
+  );
+}
 function controlGuideMarkup() {
   if (TOUCH_MODE) return `<div class="touch-guide">
     <span><b>${T('左手', 'Left thumb', '왼손')}</b>${T('摇杆移动', 'Joystick to move', '조이스틱으로 이동')}</span>

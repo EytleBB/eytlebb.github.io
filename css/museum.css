@@ -105,7 +105,7 @@ body.locked:not(.focused):not(.knife-hidden) #knife-canvas { visibility:visible;
 #enter .go:active { transform:translateY(0); }
 :lang(en) #enter .go { letter-spacing:.055em; }
 #enter .go[disabled] { display:none; }
-#enter .go[hidden], #enter-fullscreen[hidden], #enter .prog:empty { display:none; }
+#enter .go[hidden], #enter-fullscreen[hidden], #enter .prog:empty, #enter .sub:empty { display:none; }
 #enter .prog {
   position:relative; min-width:192px; padding:0 0 14px;
   color:var(--champagne); font-size:12px; letter-spacing:.12em; font-variant-numeric:tabular-nums;
