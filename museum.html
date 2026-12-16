@@ -7,13 +7,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>This is Eytle</title>
   <link rel="icon" href="images/favicon.png" />
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,500;1,9..144,400&family=Hanken+Grotesk:wght@400;500&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/museum.css?v=museum-release-20260927" />
-  <link rel="stylesheet" href="css/museum-guestbook.css?v=museum-release-20260927" />
-  <link rel="stylesheet" href="css/museum-touch.css?v=museum-release-20260927" />
-  <link rel="stylesheet" href="css/museum-horror.css?v=museum-release-20260927" />
+  <link rel="stylesheet" href="css/museum.css?v=museum-warmup-20261216" />
+  <link rel="stylesheet" href="css/museum-guestbook.css?v=museum-ui-20261216" />
+  <link rel="stylesheet" href="css/museum-touch.css?v=museum-ui-20261216" />
+  <link rel="stylesheet" href="css/museum-horror.css?v=museum-ui-20261216" />
   <script type="importmap">
   {
     "imports": {
@@ -65,7 +62,7 @@
       <div class="sub" id="enter-sub"></div>
       <div class="enter-action">
         <button class="go" id="enter-go" disabled></button>
-        <div class="prog" id="enter-prog" role="status" aria-live="polite"></div>
+        <div class="prog" id="enter-prog" role="status" aria-live="polite">0%</div>
       </div>
       <div class="enter-options">
         <button type="button" class="touch-button" id="enter-fullscreen" aria-pressed="false" hidden>全屏</button>
@@ -99,7 +96,7 @@
   </div>
 
   <script type="module">
-    import('./js/museum.js?v=museum-horror-intensity-20261003').catch(() => {
+    import('./js/museum.js?v=museum-ctrl-w-20261216').catch(() => {
       let lang = 'zh';
       try { lang = localStorage.getItem('lang') || 'zh'; } catch {}
       const copy = lang === 'en'

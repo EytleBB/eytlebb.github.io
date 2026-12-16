@@ -6,20 +6,22 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
-import { createMuseumArchitecture } from './museum-architecture.js?v=museum-release-20260927';
-import { createMuseumPlayer } from './museum-player.js?v=museum-release-20260927';
+import { createMuseumArchitecture } from './museum-architecture.js?v=museum-warmup-20261216';
+import { createBasin, pictureAim, screenRadius, ROOM_RADIUS, WATER_EDGE } from './museum-basin.js?v=museum-warmup-20261216';
+import { createMuseumPlayer } from './museum-player.js?v=landings-20261216';
 import { createMuseumTouchControls, museumFocusDistance } from './museum-touch.js?v=museum-release-20260927';
 import { createMuseumFullscreen } from './museum-fullscreen.js?v=museum-release-20260927';
-import { createMuseumFrameScheduler } from './museum-performance.js?v=museum-release-20260927';
+import { createMuseumFrameScheduler, waitForGpu } from './museum-performance.js?v=museum-warmup-20261216';
 import { createMuseumBloomOcclusion } from './museum-bloom-occlusion.js?v=museum-release-20260927';
 import { createMuseumFixtureBatch } from './museum-fixture-batch.js?v=museum-release-20260927';
-import { createMuseumAtmosphere } from './museum-atmosphere.js?v=museum-release-20260927';
-import { createMuseumPlaques } from './museum-plaques.js?v=museum-release-20260927';
-import { PLAQUE_FOCUS_DISTANCE } from './museum-plaque-layout.js?v=museum-release-20260927';
+import { createMuseumAtmosphere } from './museum-atmosphere.js?v=splash-20261216';
+import { createMuseumPlaques } from './museum-plaques.js?v=landings-20261216';
+import { PLAQUE_FOCUS_DISTANCE } from './museum-plaque-layout.js?v=landings-20261216';
 import { createMuseumGuestbook } from './museum-guestbook.js?v=museum-release-20260927';
-import { createMuseumKnifeController } from './museum-knife.js?v=museum-release-20260927';
-import { createMuseumSounds } from './museum-sounds.js?v=museum-release-20260927';
-import { createMuseumDestruction } from './museum-destruction.js?v=museum-release-20260927';
+import { createMuseumKnifeController } from './museum-knife.js?v=museum-warmup-20261216';
+import { loadSpeakerModel } from './museum-speaker.js?v=speaker-20261216';
+import { createMuseumSounds } from './museum-sounds.js?v=speaker-20261216';
+import { createMuseumDestruction } from './museum-destruction.js?v=speaker-20261216';
 import { createMuseumHorror } from './museum-horror.js?v=horror-intensity-20261003';
 import { createMuseumHorrorPresence } from './museum-horror-presence.js?v=horror-intensity-20261003';
 import { createMuseumHorrorPresenceAudio } from './museum-horror-presence-audio.js?v=horror-intensity-20261003';
@@ -28,6 +30,8 @@ import { createMuseumHorrorAudio, MUSEUM_HORROR_PLAYBACK_RATE } from './museum-h
 
 const TOUCH_MODE = window.matchMedia('(pointer: coarse)').matches
   || new URLSearchParams(location.search).get('controls') === 'touch';
+const movementKeyboard = !TOUCH_MODE && document.fullscreenEnabled && navigator.keyboard?.lock
+  ? navigator.keyboard : null;
 document.body.classList.toggle('touch-mode', TOUCH_MODE);
 let touchControls = null;
 
@@ -77,11 +81,13 @@ const exitBtn = document.getElementById('exit-btn');
 const exhibitionName = T('图画展览会', 'Pictures At An Exhibition', '전람회의 그림');
 document.title = `${exhibitionName} · This is Eytle`;
 exhibitionTitle.textContent = exhibitionName;
-enterSub.textContent = TOUCH_MODE
-  ? T('左侧摇杆移动，滑动画面调整视角。对准画作或铭牌后点「查看」。横屏参观视野更宽。',
-      'Move with the left joystick and drag the view to look around. Aim at an artwork or label, then tap View. Landscape gives you a wider view.',
-      '왼쪽 조이스틱으로 이동하고 화면을 드래그하여 둘러보세요. 작품이나 안내판을 조준한 뒤 보기를 누르세요. 가로 화면에서 더 넓게 볼 수 있습니다.')
-  : T('WASD 移动，鼠标调整视角。E 或左键查看画作、打开铭牌。按住右键放大。', 'Use WASD to move and the mouse to look around. Press E or left-click to inspect artworks or open labels. Hold the right mouse button to zoom in.', 'WASD로 이동하고 마우스로 시점을 조절하세요. E 또는 왼쪽 클릭으로 작품을 보거나 안내판을 엽니다. 오른쪽 버튼을 누르고 있으면 확대됩니다.');
+if (TOUCH_MODE) {
+  enterSub.textContent = T(
+    '左侧摇杆移动，滑动画面调整视角。对准画作或铭牌后点「查看」。横屏参观视野更宽。',
+    'Move with the left joystick and drag the view to look around. Aim at an artwork or label, then tap View. Landscape gives you a wider view.',
+    '왼쪽 조이스틱으로 이동하고 화면을 드래그하여 둘러보세요. 작품이나 안내판을 조준한 뒤 보기를 누르세요. 가로 화면에서 더 넓게 볼 수 있습니다.'
+  );
+}
 function controlGuideMarkup() {
   if (TOUCH_MODE) return `<div class="touch-guide">
     <span><b>${T('左手', 'Left thumb', '왼손')}</b>${T('摇杆移动', 'Joystick to move', '조이스틱으로 이동')}</span>
@@ -119,17 +125,19 @@ function controlGuideMarkup() {
     <div class="guide-shortcuts">
       <div class="shortcut"><span class="wide-key esc-key">Esc</span><span>${pause}</span></div>
       <div class="shortcut"><span class="wide-key shift-key">Shift</span><span>${walk}</span></div>
-      <div class="shortcut"><span class="wide-key">Ctrl</span><span>${crouch}</span></div>
+      <div class="shortcut"><span class="wide-key crouch-key">C</span><span>${crouch}</span></div>
       <div class="shortcut"><span class="wide-key">Space</span><span>${jump}</span></div>
       <div class="shortcut"><span class="wide-key">E</span><span>${inspect}</span></div>
     </div>`;
 }
 const controlGuide = controlGuideMarkup();
 enterKeys.innerHTML = controlGuide;
-enterKeys.setAttribute('aria-label', T('操作说明：WASD 跑动，Shift 慢走，Ctrl 蹲下，空格跳跃，E 或左键查看和返回，右键放大，Esc 暂停',
-  'Controls: WASD run, Shift walk, Ctrl crouch, Space jump, E or left click inspect and return, hold right click zoom, Esc pause',
-  '조작 안내: WASD 달리기, Shift 걷기, Ctrl 앉기, Space 점프, E 또는 왼쪽 클릭 감상 및 돌아가기, 오른쪽 클릭 확대, Esc 일시정지'));
-if (TOUCH_MODE) enterKeys.setAttribute('aria-label', T('触屏操作说明', 'Touch control guide', '터치 조작 안내'));
+function showCrouchKey(key) {
+  for (const label of document.querySelectorAll('.crouch-key')) label.textContent = key;
+  enterKeys.setAttribute('aria-label', T(`操作说明：WASD 跑动，Shift 慢走，${key} 蹲下，空格跳跃，E 或左键查看和返回，右键放大，Esc 暂停`,
+    `Controls: WASD run, Shift walk, ${key} crouch, Space jump, E or left click inspect and return, hold right click zoom, Esc pause`,
+    `조작 안내: WASD 달리기, Shift 걷기, ${key} 앉기, Space 점프, E 또는 왼쪽 클릭 감상 및 돌아가기, 오른쪽 클릭 확대, Esc 일시정지`));
+}
 const galleryFallback = document.getElementById('gallery-fallback');
 galleryFallback.textContent = T('浏览图片', 'Browse pictures', '그림 둘러보기');
 enterBack.textContent = T('返回首页', 'Back to home', '홈으로');
@@ -137,6 +145,8 @@ exitBtn.title = T('返回首页', 'Back to home', '홈으로');
 titleEl.textContent = `${exhibitionName} — This is Eytle`;
 hudEl.className = 'control-guide';
 hudEl.innerHTML = controlGuide;
+if (TOUCH_MODE) enterKeys.setAttribute('aria-label', T('触屏操作说明', 'Touch control guide', '터치 조작 안내'));
+else showCrouchKey(movementKeyboard ? 'Ctrl' : 'C');
 exitBtn.addEventListener('click', () => { location.href = '/'; });
 enterBack.addEventListener('click', (e) => { e.stopPropagation(); location.href = '/'; });
 
@@ -149,8 +159,9 @@ function showFullscreenState(state) {
   fullscreenStatus.textContent = state.message;
   touchControls?.setFullscreen(state);
 }
-const museumFullscreen = TOUCH_MODE ? createMuseumFullscreen({ document, T, onChange: showFullscreenState }) : null;
-if (museumFullscreen) {
+const museumFullscreen = TOUCH_MODE || movementKeyboard
+  ? createMuseumFullscreen({ document, T, onChange: TOUCH_MODE ? showFullscreenState : undefined }) : null;
+if (TOUCH_MODE) {
   fullscreenButton.hidden = false;
   showFullscreenState(museumFullscreen.state());
   fullscreenButton.addEventListener('click', () => { void museumFullscreen.toggle(); });
@@ -180,8 +191,12 @@ frameLimitInput.addEventListener('change', () => {
 });
 
 let preloaded = false, entered = false;
-function setProgress(loaded, total) {
-  enterProg.textContent = T(`加载中 ${loaded} / ${total}`, `Loading ${loaded} / ${total}`, `로딩 중 ${loaded} / ${total}`);
+function setProgress(percent) {
+  if (contextLost || enterGo.hidden) return;
+  const label = `${Math.round(percent)}%`;
+  if (enterProg.textContent === label) return;
+  enterProg.textContent = label;
+  enterProg.style.setProperty('--progress', label);
 }
 function readyToEnter() {
   preloaded = true;
@@ -199,7 +214,6 @@ function fail(zh, en, ko) {
 let IMAGES = [];
 let TEXTURE_IMAGES = [];
 let IMAGE_META = [];
-const SMALL_IMAGE_BYTES = 1024 * 1024;
 const GALLERY_CACHE = 'eytle-gallery-v1';
 const GALLERY_PREVIEW_KEY = 'eytle-gallery-preview-v2';
 const GALLERY_PREVIEW_INDEX = './images/gallery-preview/index.json';
@@ -283,7 +297,7 @@ async function loadImageList() {
     const url = `images/gallery/${encodeURIComponent(filename)}`;
     const previewMeta = previewItems[filename];
     if (!previewMeta || typeof previewMeta.preview !== 'string') {
-      return { url, textureUrl: url, byteSize: null };
+      return { url, textureUrl: url };
     }
     const version = typeof previewMeta.sourceHash === 'string'
       ? `?v=${encodeURIComponent(previewMeta.sourceHash.slice(0, 12))}`
@@ -291,7 +305,6 @@ async function loadImageList() {
     return {
       url,
       textureUrl: `images/gallery-preview/${encodeURIComponent(previewMeta.preview)}${version}`,
-      byteSize: Number.isFinite(previewMeta.sourceBytes) ? previewMeta.sourceBytes : null,
       width: Number.isFinite(previewMeta.width) ? previewMeta.width : null,
       height: Number.isFinite(previewMeta.height) ? previewMeta.height : null,
     };
@@ -321,16 +334,7 @@ async function loadImageList() {
   const orderedEntries = orderedUrls.map(url => entriesByUrl.get(url));
   IMAGES = orderedEntries.map(entry => entry.url);
   TEXTURE_IMAGES = orderedEntries.map(entry => entry.textureUrl);
-  IMAGE_META = orderedEntries.map(entry => (
-    Number.isFinite(entry.byteSize) || (Number.isFinite(entry.width) && Number.isFinite(entry.height))
-      ? {
-          byteSize: entry.byteSize,
-          width: entry.width,
-          height: entry.height,
-          scale: Number.isFinite(entry.byteSize) && entry.byteSize <= SMALL_IMAGE_BYTES ? 0.5 : 1,
-        }
-      : null
-  ));
+  IMAGE_META = orderedEntries.map(({ width, height }) => ({ width, height }));
 }
 
 /* ============================================================
@@ -340,9 +344,6 @@ const EYE_Y = 1.65;
 const HALL_HALF_WIDTH = 3;
 const CHUNK_LEN = 14;
 const CEIL_Y = 6.7;
-const VAULT_RISE = 3.0;
-const VAULT_SPRING_Y = CEIL_Y - VAULT_RISE;
-const LAMP_BASE_DEPTH = 0.045;
 const BLOOM_LAYER = 1;
 const CAMERA_FOV = 74;
 const ZOOM_FOV = 28;
@@ -391,26 +392,33 @@ canvas.addEventListener('webglcontextlost', (e) => {
 }, false);
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x09151b);
-scene.fog = new THREE.Fog(0x09151b, 18, 82);
+scene.background = new THREE.Color(0x111320);
+scene.fog = new THREE.Fog(0x111320, 18, 82);
 
-/* ---- IBL + ambient fill (amber & teal) ---- */
+/* ---- IBL + ambient fill (champagne & indigo) ---- */
 const _pmrem = new THREE.PMREMGenerator(renderer);
 scene.environment = _pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
 _pmrem.dispose();
-scene.environmentIntensity = 0.25;
-scene.add(new THREE.AmbientLight(0x92abb3, 0.11));
-scene.add(new THREE.HemisphereLight(0xb9cfda, 0x16252b, 0.42));
+scene.environmentIntensity = 0.145;
+scene.add(new THREE.AmbientLight(0xb8c9ed, 0.055));
+scene.add(new THREE.HemisphereLight(0xcad5ff, 0x352e26, 0.24));
 
 const camera = new THREE.PerspectiveCamera(CAMERA_FOV, window.innerWidth / window.innerHeight, 0.1, 88);
 camera.position.set(0, EYE_Y, SPAWN_Z);
 const museumSounds = createMuseumSounds({ context: audioListener.context, output: audioListener.getInput(),
   listenerPosition: camera.position });
 const destruction = createMuseumDestruction({
-  scene, camera, reach: ART_INTERACT_DISTANCE, halfWidth: HALL_HALF_WIDTH,
+  scene, camera, reach: ART_INTERACT_DISTANCE, halfWidth: ROOM_RADIUS - 0.4,
   onAdd(root) { bloomOcclusion?.addObject(root); museumHorror?.applyDebris(root); },
   onRemove(root) { bloomOcclusion?.removeObject(root); museumHorror?.releaseDebris(root); },
-  onFloorImpact: impact => museumSounds.floorImpact(impact),
+  onFloorImpact(impact) {
+    museumSounds.floorImpact(impact);
+    const { x, z } = impact.position;
+    if (!museumHorror?.active && Math.abs(x) > WATER_EDGE && impact.speed > 1) {
+      architecture.splash({ x, z, vx: impact.vx, vz: impact.vz, entrySpeed: impact.speed,
+        power: Math.min(.95, impact.speed * .12 * Math.sqrt(impact.mass)) });
+    }
+  },
   onBreak() { museumSounds.breakObject(); museumHorror?.recordBreak(); },
 });
 
@@ -570,7 +578,7 @@ window.addEventListener('resize', () => {
   if (touchControls) clearInput();
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
-  if (TOUCH_MODE) resizeTouchFocus();
+  resizeTouchFocus();
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.setSize(window.innerWidth, window.innerHeight);
   sceneTarget.setSize(Math.round(window.innerWidth * renderer.getPixelRatio()),
@@ -583,12 +591,11 @@ window.addEventListener('resize', () => {
 });
 
 /* ============================================================
-   MATERIALS  (+ procedural surface texture, generated on a canvas —
-   no external files, keeping the no-build constraint)
+   ARCHITECTURE AND LIGHTING
    ============================================================ */
 const architecture = createMuseumArchitecture({
   scene, renderer, camera, halfWidth: HALL_HALF_WIDTH, ceilingY: CEIL_Y,
-  springY: VAULT_SPRING_Y, chunkLength: CHUNK_LEN,
+  chunkLength: CHUNK_LEN,
 });
 const atmosphere = createMuseumAtmosphere({
   THREE, scene, renderer, camera, width: HALL_HALF_WIDTH * 2, ceilingY: CEIL_Y,
@@ -598,7 +605,7 @@ updaters.push(atmosphere.update);
 function makeSpotWashTexture(size = 128) {
   const c = document.createElement('canvas'); c.width = c.height = size;
   const ctx = c.getContext('2d');
-  const gradient = ctx.createRadialGradient(size / 2, size * 0.25, 0, size / 2, size * 0.25, size * 0.64);
+  const gradient = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
   gradient.addColorStop(0, 'rgba(255,242,218,0.75)');
   gradient.addColorStop(0.30, 'rgba(255,233,197,0.30)');
   gradient.addColorStop(1, 'rgba(255,233,197,0)');
@@ -611,7 +618,7 @@ const mats = {
   pictureFrame: architecture.materials.frame,
   pictureLight: new THREE.MeshBasicMaterial({ color: new THREE.Color(2.5, 2.1, 1.45) }),
   pictureLightWash: new THREE.MeshBasicMaterial({
-    color: 0xffebcc, map: makeSpotWashTexture(), transparent: true, opacity: 0.14,
+    color: 0xffebcc, map: makeSpotWashTexture(), transparent: true, opacity: 0.045,
     depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
   }),
 };
@@ -637,36 +644,32 @@ const POOL = Math.ceil((FORWARD_VIEW_BUFFER + CHUNK_RETARGET_PREPARE_DISTANCE) /
 const FLOOR_LEN = CHUNK_LEN * (POOL + 1);
 const ART_PER_SIDE = 2;
 const ART_SPACING = CHUNK_LEN / ART_PER_SIDE;
-const PILLAR_SPACING = CHUNK_LEN; // one left/right pilaster pair per chunk
-const SPEAKER_PILLAR_INTERVAL = 13;
-const SPEAKER_SPACING = PILLAR_SPACING * SPEAKER_PILLAR_INTERVAL;
+const SPEAKER_SPACING = CHUNK_LEN * 13;
 const SPEAKER_COVERAGE_DISTANCE = SPEAKER_SPACING / 2;
-const REAR_PILLAR_Z = REAR_WALL_OFFSET - CHUNK_LEN - ART_SPACING;
-const FIRST_SPEAKER_Z = REAR_PILLAR_Z
-  - Math.round((REAR_PILLAR_Z - SPAWN_Z) / PILLAR_SPACING) * PILLAR_SPACING;
+const SPEAKER_ANCHOR_Z = REAR_WALL_OFFSET - CHUNK_LEN - ART_SPACING;
+const FIRST_SPEAKER_Z = SPEAKER_ANCHOR_Z
+  - Math.round((SPEAKER_ANCHOR_Z - SPAWN_Z) / CHUNK_LEN) * CHUNK_LEN;
 const SPEAKER_POOL_SIZE = 4;
-const SPEAKER_WALL_X = HALL_HALF_WIDTH - 0.07;
-const SPEAKER_Y = 3.12;
+// Directly below the old mounts, allowing for the bowed screen, its foot
+// light and the .35 m rear radius of the new plinth.
+const SPEAKER_WALL_X = screenRadius(0, ART_SPACING) - .55;
 const SPEAKER_REF_DISTANCE = 4;
 const SPEAKER_EDGE_GAIN = 0.18;
 const SPEAKER_ROLLOFF = 1 - SPEAKER_EDGE_GAIN;
 const SPEAKER_CROSSFADE_SECONDS = 0.12;
-const MUSEUM_MUSIC_VOLUME = 0.90;
+const SPEAKER_GAIN_TIME_CONSTANT = 0.02;
+const MUSEUM_MUSIC_VOLUME = 0.90 * 1.2;
 const MUSEUM_MUSIC_URL = 'audio/museum.mp3';
-const ART_H = 1.52;           // artwork height (width derives from aspect)
-const ART_MAX_W = 2.16;       // clamp very wide images
-const ART_Y = 1.75;           // centre height of artwork
-const FRAME_DEPTH = 0.16;
-const FRAME_ART_Z = 0.052;
-const LARGE_ART_FRAME_DEPTH = 0.085;
-const LARGE_ART_FRAME_ART_Z = 0.03;
+const ART_H = 1.64;           // artwork height (width derives from aspect)
+const ART_MAX_W = 2.64;       // clamp very wide images
+const ART_Y = 1.62;           // centre height of artwork
+const FRAME_DEPTH = 0.078;
+const FRAME_ART_Z = 0.029;
+const LARGE_ART_FRAME_DEPTH = 0.095;
+const LARGE_ART_FRAME_ART_Z = 0.036;
 const LARGE_ART_SCALE_THRESHOLD = 0.95;
-const LARGE_ART_LAMP_SCALE = 0.6;
-const LARGE_ART_LAMP_ARM_REACH = 1.08;
-const LARGE_ART_WALL_AIM_OFFSET = 0.08;
-const LARGE_ART_LAMP_Y_OFFSET = -0.32;
-const LIGHT_WASH_WIDTH = 0.86;
-const LIGHT_WASH_HEIGHT = 1.42;
+const LIGHT_WASH_WIDTH = 1.9;
+const LIGHT_WASH_HEIGHT = 2.7;
 const LIGHT_FIXTURES_PER_SLOT = 2;
 const MAX_REAL_SPOT_LIGHTS = THREE.MathUtils.clamp(
   Math.floor(((renderer.capabilities.maxFragmentUniforms || 1024) - 384) / 8),
@@ -691,7 +694,12 @@ let fixtureBatch = null;
 const pictureSpotPool = [];
 const chunks = [];
 const chunkRetargetQueue = [];
-const speakerRigs = [];
+const speakerRigs = destruction.speakers;
+const brokenSpeakers = new Map();
+let makeSpeakerModel;
+const speakerReady = loadSpeakerModel(architecture.materials.bronze)
+  .then(factory => { makeSpeakerModel = factory; })
+  .catch(error => console.warn('Museum speaker unavailable', error));
 let floorRig = null;
 let rearWall = null;
 let nextImageIndex = 0;
@@ -700,20 +708,6 @@ let lastStreamUpdate = 0;
 let lastTextureUpload = 0;
 
 /* ---- synchronized spatial music ---- */
-const speakerCabinetGeo = new THREE.BoxGeometry(0.32, 0.46, 0.16);
-const speakerGrilleGeo = new THREE.PlaneGeometry(0.255, 0.385);
-const speakerWooferGeo = new THREE.CircleGeometry(0.088, 24);
-const speakerTweeterGeo = new THREE.CircleGeometry(0.036, 20);
-const speakerCabinetMat = new THREE.MeshStandardMaterial({
-  color: 0x171b22, roughness: 0.72, metalness: 0.18,
-});
-const speakerGrilleMat = new THREE.MeshStandardMaterial({
-  color: 0x080a0d, roughness: 0.92, metalness: 0.08,
-});
-const speakerDriverMat = new THREE.MeshStandardMaterial({
-  color: 0x242a33, roughness: 0.66, metalness: 0.22,
-});
-
 const museumTrack = document.createElement('audio');
 museumTrack.crossOrigin = 'anonymous';
 museumTrack.preload = 'none';
@@ -799,13 +793,27 @@ function nearestSpeakerIndexForZ(z) {
 function setSpeakerRigIndex(rig, index) {
   const side = index % 2 === 0 ? 1 : -1;
   rig.index = index;
-  rig.group.position.set(side * SPEAKER_WALL_X, SPEAKER_Y, speakerZForIndex(index));
+  rig.side = side;
+  rig.speaker.visible = !brokenSpeakers.has(index);
+  rig.shade.visible = rig.base.visible = brokenSpeakers.get(index) !== 'base';
+  rig.group.position.set(side * SPEAKER_WALL_X, 0, speakerZForIndex(index));
   rig.group.rotation.y = -side * Math.PI / 2;
 }
 
-function rampSpeakerVolume(sound, volume) {
-  const gain = sound.gain.gain;
+function setSpeakerVolume(rig, volume, fadeSeconds = SPEAKER_CROSSFADE_SECONDS) {
+  if (rig.volume === volume) return;
+  const wasAudible = rig.volume > 0;
+  rig.volume = volume;
   const now = audioListener.context.currentTime;
+
+  // Retarget the current level continuously. Cancelling an unfinished linear
+  // ramp on every movement frame can briefly drop the gain towards zero.
+  if (volume > 0) rig.level.gain.setTargetAtTime(volume, now, SPEAKER_GAIN_TIME_CONSTANT);
+  if (wasAudible === (volume > 0)) return;
+
+  // Keep room handoffs and destruction on a separate, post-panner fade so
+  // even a pending proximity change cannot unmute a broken speaker.
+  const gain = rig.sound.gain.gain;
   if (typeof gain.cancelAndHoldAtTime === 'function') {
     gain.cancelAndHoldAtTime(now);
   } else {
@@ -813,72 +821,67 @@ function rampSpeakerVolume(sound, volume) {
     gain.cancelScheduledValues(now);
     gain.setValueAtTime(current, now);
   }
-  gain.linearRampToValueAtTime(volume, now + SPEAKER_CROSSFADE_SECONDS);
+  gain.linearRampToValueAtTime(volume > 0 ? 1 : 0, now + fadeSeconds);
 }
 
 function makeSpeakerRig() {
-  const group = new THREE.Group();
-
-  const cabinet = new THREE.Mesh(speakerCabinetGeo, speakerCabinetMat);
-  cabinet.castShadow = true;
-  group.add(cabinet);
-
-  const grille = new THREE.Mesh(speakerGrilleGeo, speakerGrilleMat);
-  grille.position.z = 0.081;
-  group.add(grille);
-
-  const woofer = new THREE.Mesh(speakerWooferGeo, speakerDriverMat);
-  woofer.position.set(0, -0.075, 0.083);
-  group.add(woofer);
-
-  const tweeter = new THREE.Mesh(speakerTweeterGeo, speakerDriverMat);
-  tweeter.position.set(0, 0.112, 0.083);
-  group.add(tweeter);
-
+  const rig = makeSpeakerModel();
   const sound = new THREE.PositionalAudio(audioListener);
   sound.panner.panningModel = 'HRTF';
   sound.setDistanceModel('linear');
   sound.setRefDistance(SPEAKER_REF_DISTANCE);
   sound.setMaxDistance(SPEAKER_COVERAGE_DISTANCE);
   sound.setRolloffFactor(SPEAKER_ROLLOFF);
-  sound.setVolume(0);
-  sound.position.z = 0.1;
-  group.add(sound);
-
-  scene.add(group);
-  return { group, sound, index: null, active: false };
+  const level = audioListener.context.createGain();
+  sound.setFilter(level);
+  sound.gain.gain.value = 0;
+  sound.position.copy(rig.driver);
+  rig.group.add(sound);
+  scene.add(rig.group);
+  Object.assign(rig, { sound, level, volume: 0, index: null });
+  destruction.registerSpeaker(rig, () => {
+    rig.shade.visible = rig.base.visible;
+    brokenSpeakers.set(rig.index, rig.base.visible ? 'speaker' : 'base');
+    // Cut only this outlet. Leave the shared track running in sync for the
+    // next room, including when the horror mix replaces its source node.
+    setSpeakerVolume(rig, 0, .008);
+  });
 }
 
+const sourcePosition = new THREE.Vector3();
+let firstSpeakerIndex = null;
 function updateSpeakerPool() {
-  if (speakerRigs.length === 0) return;
-
+  if (!speakerRigs.length) return;
   const nearestIndex = nearestSpeakerIndexForZ(camera.position.z);
   const firstIndex = Math.max(0, nearestIndex - 1);
-  const desiredIndices = Array.from({ length: SPEAKER_POOL_SIZE }, (_, i) => firstIndex + i);
-  const desiredSet = new Set(desiredIndices);
-  const reusableRigs = speakerRigs.filter(rig => !desiredSet.has(rig.index));
-
-  for (const index of desiredIndices) {
-    if (speakerRigs.some(rig => rig.index === index)) continue;
-    const rig = reusableRigs.shift();
-    if (rig) setSpeakerRigIndex(rig, index);
+  if (firstSpeakerIndex !== firstIndex) {
+    firstSpeakerIndex = firstIndex;
+    for (let i = firstIndex; i < firstIndex + SPEAKER_POOL_SIZE; i++) {
+      const rig = speakerRigs[i % SPEAKER_POOL_SIZE];
+      if (rig.index !== i) setSpeakerRigIndex(rig, i);
+    }
   }
 
-  // Coverage is measured along the pillar grid. The panner adds natural 3D
+  // Coverage is measured along the hall. The panner adds natural 3D
   // attenuation inside that cell; its non-zero edge gain avoids a silent seam.
   const nearestDistance = Math.abs(camera.position.z - speakerZForIndex(nearestIndex));
   const activeIndex = nearestDistance <= SPEAKER_COVERAGE_DISTANCE ? nearestIndex : null;
   for (const rig of speakerRigs) {
-    const active = rig.index === activeIndex;
-    if (rig.active === active) continue;
-    rig.active = active;
-    rampSpeakerVolume(rig.sound, active ? MUSEUM_MUSIC_VOLUME : 0);
+    if (rig.index !== activeIndex || !rig.speaker.visible) {
+      setSpeakerVolume(rig, 0);
+      continue;
+    }
+    rig.sound.getWorldPosition(sourcePosition);
+    const distance = camera.position.distanceTo(sourcePosition);
+    const near = 1 - THREE.MathUtils.smoothstep(distance, .8, 7);
+    const volume = MUSEUM_MUSIC_VOLUME * (1 + near * .6);
+    setSpeakerVolume(rig, volume);
   }
 }
 
 function buildSpeakerPool() {
-  if (speakerRigs.length > 0) return;
-  for (let i = 0; i < SPEAKER_POOL_SIZE; i++) speakerRigs.push(makeSpeakerRig());
+  if (speakerRigs.length || !makeSpeakerModel) return;
+  for (let i = 0; i < SPEAKER_POOL_SIZE; i++) makeSpeakerRig();
   updateSpeakerPool();
 }
 
@@ -942,11 +945,15 @@ function pictureXForFrame(side, frameX, metrics) {
 
 function makeTieredFrameGeometry(outerW, outerH, insetOuterW, insetOuterH, openingW, openingH, metrics) {
   const outerFrontZ = metrics.depth * 0.575;
-  const insetFrontZ = metrics.artZ + 0.012;
+  const insetFrontZ = metrics.artZ + 0.004;
   const backZ = -Math.max(metrics.depth * 0.34, 0.026);
   const positions = [];
   const normals = [];
   const uvs = [];
+  const colors = [];
+  const champagne = new THREE.Color(0xffffff);
+  const ebony = new THREE.Color(0x484343);
+  let finish = ebony;
 
   function uvForPoint(p, normal) {
     const ax = Math.abs(normal[0]);
@@ -963,6 +970,7 @@ function makeTieredFrameGeometry(outerW, outerH, insetOuterW, insetOuterH, openi
     const n = ab.cross(ac).normalize().toArray();
     for (const p of [a, b, c]) {
       positions.push(p[0], p[1], p[2]);
+      colors.push(finish.r, finish.g, finish.b);
       normals.push(n[0], n[1], n[2]);
       uvs.push(...uvForPoint(p, n));
     }
@@ -973,12 +981,17 @@ function makeTieredFrameGeometry(outerW, outerH, insetOuterW, insetOuterH, openi
     addTriangle(a, c, d);
   }
 
-  function addFlatRing(ow, oh, iw, ih, z) {
-    const ox = ow / 2, oy = oh / 2, ix = iw / 2, iy = ih / 2;
-    addQuad([-ox, iy, z], [ox, iy, z], [ox, oy, z], [-ox, oy, z]);
-    addQuad([-ox, -oy, z], [ox, -oy, z], [ox, -iy, z], [-ox, -iy, z]);
-    addQuad([-ox, -iy, z], [-ix, -iy, z], [-ix, iy, z], [-ox, iy, z]);
-    addQuad([ix, -iy, z], [ox, -iy, z], [ox, iy, z], [ix, iy, z]);
+  function addFlatRing(ow, oh, iw, ih, z, rear = false) {
+    // Mitred corners share the exact endpoints of the outer and inner walls.
+    const corners = (w, h) => [
+      [-w / 2, -h / 2, z], [w / 2, -h / 2, z], [w / 2, h / 2, z], [-w / 2, h / 2, z],
+    ];
+    const outer = corners(ow, oh), inner = corners(iw, ih);
+    for (let i = 0; i < 4; i++) {
+      const j = (i + 1) % 4;
+      if (rear) addQuad(inner[i], inner[j], outer[j], outer[i]);
+      else addQuad(outer[i], outer[j], inner[j], inner[i]);
+    }
   }
 
   function addBoundaryWalls(w, h, z0, z1, outward) {
@@ -997,6 +1010,8 @@ function makeTieredFrameGeometry(outerW, outerH, insetOuterW, insetOuterH, openi
   }
 
   addFlatRing(outerW, outerH, insetOuterW, insetOuterH, outerFrontZ);
+  addFlatRing(outerW, outerH, openingW, openingH, backZ, true);
+  finish = champagne;
   addFlatRing(insetOuterW, insetOuterH, openingW, openingH, insetFrontZ);
   addBoundaryWalls(outerW, outerH, backZ, outerFrontZ, true);
   addBoundaryWalls(insetOuterW, insetOuterH, insetFrontZ, outerFrontZ, false);
@@ -1006,16 +1021,21 @@ function makeTieredFrameGeometry(outerW, outerH, insetOuterW, insetOuterH, openi
   geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
   geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
   geo.computeBoundingBox();
   geo.computeBoundingSphere();
   return geo;
 }
 
+function frameBorder(height) {
+  return THREE.MathUtils.clamp(height * 0.026, 0.027, 0.046);
+}
+
 function resizePictureFrame(frame, artW, artH, metrics = frameMetricsForScale(0), cacheKey = 'placeholder') {
-  const border = THREE.MathUtils.clamp(artH * 0.035, 0.036, 0.062);
+  const border = frameBorder(artH);
   const inset = Math.max(border * 0.30, 0.012);
-  const outerBand = Math.max(border - inset, 0.023);
-  const artOverlap = THREE.MathUtils.clamp(Math.min(artW, artH) * 0.018, 0.01, 0.026);
+  const outerBand = Math.max(border - inset, 0.015);
+  const artOverlap = 0.003;
   const innerOuterW = artW + inset * 2;
   const innerOuterH = artH + inset * 2;
   const outerW = innerOuterW + outerBand * 2;
@@ -1074,16 +1094,10 @@ async function galleryImageSource(url, imageIndex) {
     let response = await cache.match(url);
     if (!response) {
       response = await fetch(url);
-      if (!response.ok) return { url, blob: null };
+      if (!response.ok) return { url: IMAGES[imageIndex], blob: null };
       void cache.put(url, response.clone()).catch(() => {});
     }
     const blob = await normalizeImageBlobType(await response.blob());
-    if (!IMAGE_META[imageIndex]) {
-      IMAGE_META[imageIndex] = {
-        byteSize: blob.size,
-        scale: blob.size <= SMALL_IMAGE_BYTES ? 0.5 : 1,
-      };
-    }
     return { url, blob };
   } catch {
     return { url, blob: null };
@@ -1171,6 +1185,9 @@ function loadTexture(i) {
         texCache[i] = null;
         return null;
       }
+      if (!IMAGE_META[i].width || !IMAGE_META[i].height) {
+        IMAGE_META[i] = { width: tex.image.width, height: tex.image.height };
+      }
       tex.colorSpace = THREE.SRGBColorSpace;
       tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
       const uploaded = await scheduleTextureUpload(i, tex);
@@ -1216,7 +1233,9 @@ function fitArtwork(pic, frame, tex, imageIndex) {
   const sourceHeight = meta?.height || tex?.image?.height;
   if (!sourceWidth || !sourceHeight) return;
   const ar = sourceWidth / sourceHeight;
-  const scale = meta?.scale ?? 1;
+  // Size from the decoded print, independent of file format and compression.
+  // Keep small studies legible, and leave clearance above the title plaque.
+  const scale = THREE.MathUtils.clamp(Math.sqrt(Math.max(sourceWidth, sourceHeight) / 1600), 0.55, 1);
   const metrics = frameMetricsForScale(scale);
   let h = ART_H * scale, w = h * ar;
   const maxW = ART_MAX_W * scale;
@@ -1229,12 +1248,15 @@ function fitArtwork(pic, frame, tex, imageIndex) {
   resizePictureFrame(frame, w, h, metrics, layoutKey);
   if (slot) {
     slot.layoutKey = layoutKey;
-    slot.artScale = scale;
     const frameX = frameXForSide(slot.side, metrics);
     slot.frame.position.x = frameX;
     slot.pic.position.x = pictureXForFrame(slot.side, frameX, metrics);
+    Object.assign(slot, slot.resizeDisplay(w / ART_MAX_W, h / ART_H));
     resizePictureLight(slot, w, h);
-    plaques.layout(slot, w, THREE.MathUtils.clamp(h * 0.035, 0.036, 0.062));
+    const border = frameBorder(h);
+    slot.shadow.scale.set(w + 2 * border + 0.32, h + 2 * border + 0.32, 1);
+    plaques.layout(slot, w, border);
+    slot.titlePlaque.position.y = ART_Y - h / 2 - border - 0.15;
   }
 }
 
@@ -1276,11 +1298,32 @@ function setArtTexture(slot, imageIndex) {
   }
 }
 
-function pictureLightY(artH) {
-  return Math.min(ART_Y + artH / 2 + 1.05, VAULT_SPRING_Y - 0.32);
-}
+// A shared soft contact shadow on the wall, separate from the physical frame.
+// World-space padding keeps the penumbra the same width for every print size.
+const shadowQuad = new THREE.PlaneGeometry();
+const frameShadow = new THREE.ShaderMaterial({
+  vertexShader: `
+    varying vec2 offset;
+    varying vec2 halfSize;
+    void main() {
+      vec2 size = vec2(length(modelMatrix[0].xyz), length(modelMatrix[1].xyz));
+      halfSize = size * 0.5 - 0.16;
+      offset = position.xy * size;
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    }`,
+  fragmentShader: `
+    varying vec2 offset;
+    varying vec2 halfSize;
+    void main() {
+      float contact = length(max(abs(offset) - halfSize, 0.0));
+      float shadowDistance = length(max(abs(offset + vec2(0.0, 0.068)) - halfSize, 0.0));
+      float shade = 0.44 * exp(-54.0 * contact) + 0.36 * (1.0 - smoothstep(0.0, 0.084, shadowDistance));
+      gl_FragColor = vec4(0.0, 0.0, 0.0, shade * (1.0 - smoothstep(16.0, 40.0, gl_FragCoord.z / gl_FragCoord.w)));
+    }`,
+  transparent: true, depthWrite: false,
+});
 
-function makeArtwork(parent, side, localZ, imageIndex) {
+function makeArtwork(parent, side, localZ, imageIndex, createDisplay) {
   const ry = side > 0 ? -Math.PI / 2 : Math.PI / 2;
   const metrics = frameMetricsForScale(0);
   const frameX = frameXForSide(side, metrics);
@@ -1291,19 +1334,36 @@ function makeArtwork(parent, side, localZ, imageIndex) {
 
   const pic = new THREE.Mesh(
     artworkGeometryFor('placeholder', 2, ART_H),
-    new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.78, metalness: 0.0 }));
+    new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.94, metalness: 0.0 }));
+  // Matte print response. Compress the overlapping hotspots independently
+  // of the image colours so detail survives on dark and near-white prints.
+  pic.material.onBeforeCompile = shader => {
+    shader.fragmentShader = shader.fragmentShader.replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+      vec3 printIllumination = reflectedLight.directDiffuse / max(diffuseColor.rgb, vec3(0.0001));
+      reflectedLight.directDiffuse = diffuseColor.rgb * (1.0 - exp(-printIllumination * 1.6));
+      reflectedLight.indirectDiffuse += diffuseColor.rgb * 0.18;
+      reflectedLight.directSpecular *= 0.12;
+    `);
+  };
   pic.position.set(picX, ART_Y, localZ);
   pic.rotation.y = ry;
   pic.userData.pickable = true;
   parent.add(pic);
   artMeshes.push(pic);
 
-  const slot = { pic, frame, parent, side, fixtures: [], artScale: 1 };
+  const shadow = new THREE.Mesh(shadowQuad, frameShadow);
+  shadow.scale.set(2.4, ART_H + 0.4, 1);
+  shadow.position.set(side * (HALL_HALF_WIDTH - 0.005), ART_Y, localZ);
+  shadow.rotation.y = ry;
+  shadow.renderOrder = 7;
+  parent.add(shadow);
+  const slot = { pic, frame, shadow, parent, side, fixtures: [],
+    resizeDisplay: createDisplay(side, localZ) };
   pic.userData.slot = slot;
-  plaques.attach(slot);
+  plaques.attach(slot, architecture.materials);
   plaques.layout(slot, 2, 0.062);
   artMeshes.push(slot.plaque);
-  slot.artScale = 0.5;
+  Object.assign(slot, slot.resizeDisplay(2 / ART_MAX_W, 1));
   resizePictureLight(slot, 2, ART_H);
   setArtTexture(slot, imageIndex);
   destruction.registerSlot(slot);
@@ -1341,31 +1401,33 @@ function makePictureLight(parent, side) {
   const group = new THREE.Group();
   parent.add(group);
 
-  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, LAMP_BASE_DEPTH, 20), mats.frame);
-  group.add(base);
+  // Cast backplate and a continuous bent brass arm. All lamps use one
+  // profile. Adjust its reach in X without stretching the head or optics.
+  const base = new THREE.Mesh(new THREE.BoxGeometry(0.066, 0.248, 0.086), architecture.materials.projector);
+  let arch = rodGeometryCache.get('arch');
+  if (!arch) {
+    const curve = new THREE.CubicBezierCurve3(
+      new THREE.Vector3(0, -0.06, 0), new THREE.Vector3(0, 0.66, 0),
+      new THREE.Vector3(1, 0.55, 0), new THREE.Vector3(1, 0.18, 0));
+    arch = new THREE.TubeGeometry(curve, 28, 0.017, 10);
+    rodGeometryCache.set('arch', arch);
+  }
+  const armA = new THREE.Mesh(arch, mats.frame);
+  const armB = makeRod(new THREE.Vector3(), new THREE.Vector3(0, 1, 0), 0.02, mats.frame);
+  const knuckle = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.034, 0.088, 20), mats.frame);
+  knuckle.rotation.x = Math.PI / 2;
 
-  const p0 = new THREE.Vector3();
-  const p1 = new THREE.Vector3(0, 0.001, 0);
-  const armA = makeRod(p0, p1, 0.016, mats.frame);
-  const armB = makeRod(p0, p1, 0.016, mats.frame);
-  group.add(armA, armB);
-
-  const knuckle = new THREE.Mesh(new THREE.SphereGeometry(0.042, 16, 10), mats.frame);
-  group.add(knuckle);
-
-  const head = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.085, 0.22, 24), architecture.materials.projector);
-  group.add(head);
-
-  const rim = new THREE.Mesh(new THREE.TorusGeometry(0.086, 0.01, 8, 24), mats.frame);
-  group.add(rim);
-
-  const lens = new THREE.Mesh(new THREE.CircleGeometry(0.068, 24), mats.pictureLight);
+  // Stepped rear heat sink, bevelled barrel, recessed reflector and dark snoot.
+  const profile = [[0,-109],[43,-109],[52,-101],[52,-94],[48,-93],[48,-89],
+    [53,-88],[53,-81],[48,-80],[48,-76],[55,-75],[58,-69],[58,46],
+    [56,48],[56,52],[58,54],[58,103],[56,106],[51,106],[49,101],[44,72],[0,72]];
+  const head = new THREE.Mesh(new THREE.LatheGeometry(profile.map(([r,y]) =>
+    new THREE.Vector2(r * 0.001, y * 0.001)), 28), architecture.materials.projector);
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(0.056, 0.002, 6, 28), mats.frame);
+  const lens = new THREE.Mesh(new THREE.CircleGeometry(0.043, 28), mats.pictureLight);
+  const glow = new THREE.Mesh(new THREE.RingGeometry(0.044, 0.047, 28), mats.frame);
   enableBloomLayer(lens);
-  group.add(lens);
-
-  const glow = new THREE.Mesh(new THREE.CircleGeometry(0.082, 24), mats.pictureLight);
-  enableBloomLayer(glow);
-  group.add(glow);
+  group.add(base, armA, armB, knuckle, head, rim, lens, glow);
 
   const wash = new THREE.Mesh(new THREE.PlaneGeometry(LIGHT_WASH_WIDTH, LIGHT_WASH_HEIGHT), mats.pictureLightWash);
   wash.renderOrder = 6;
@@ -1391,7 +1453,7 @@ function makePictureLight(parent, side) {
 
 function ensurePictureSpotPool() {
   while (pictureSpotPool.length < MAX_REAL_SPOT_LIGHTS) {
-    const spot = new THREE.SpotLight(0xffe9c8, 0, 0.01, Math.PI / 6.5, 0.5, 2);
+    const spot = new THREE.SpotLight(0xffefd9, 0, 0.01, Math.PI / 6.5, 0.5, 2);
     const target = new THREE.Object3D();
     spot.target = target;
     spot.castShadow = false;
@@ -1403,6 +1465,9 @@ function ensurePictureSpotPool() {
 
 function updatePictureSpotPool() {
   ensurePictureSpotPool();
+  for (const chunk of chunks) {
+    for (const slot of chunk.slots) slot.shadow.visible = slot.frame.visible;
+  }
   const activeFixtures = [];
   camera.updateMatrixWorld();
 
@@ -1429,7 +1494,7 @@ function updatePictureSpotPool() {
       continue;
     }
     pooled.spot.intensity = fixture.spotIntensity * (fixture.horrorGain ?? 1);
-    pooled.spot.color.setHex(museumHorror?.active ? 0xd8d0bb : 0xffe9c8);
+    pooled.spot.color.setHex(museumHorror?.active ? 0xd8d0bb : 0xffefd9);
     pooled.spot.distance = fixture.spotDistance;
     pooled.spot.angle = fixture.spotAngle;
     pooled.spot.penumbra = fixture.spotPenumbra;
@@ -1439,13 +1504,9 @@ function updatePictureSpotPool() {
   }
 }
 
-function desiredPictureLightCount(slot) {
-  return slot.artScale >= LARGE_ART_SCALE_THRESHOLD ? 2 : 1;
-}
-
 function pictureLightOffsets(artW, count) {
   if (count <= 1) return [0];
-  const spacing = THREE.MathUtils.clamp(artW * 0.46, 0.38, 1.02);
+  const spacing = THREE.MathUtils.clamp(artW * 0.48, 0.38, 1.32);
   return [-spacing / 2, spacing / 2];
 }
 
@@ -1455,96 +1516,79 @@ function ensurePictureLightFixtures(slot) {
   }
 }
 
-function setFixtureModelScale(fixture, scale) {
-  fixture.size = scale;
-  fixture.base.scale.setScalar(scale);
-  fixture.knuckle.scale.setScalar(scale);
-  fixture.head.scale.setScalar(scale);
-  fixture.rim.scale.setScalar(scale);
-  fixture.lens.scale.setScalar(scale);
-  fixture.glow.scale.setScalar(scale);
+// Use short sections along the arch so the opening below it stays clear.
+// The boxes are in the fixture group's coordinates until it comes loose.
+function fixtureBoxes(fixture) {
+  const boxes = [];
+  function enclose(a, b, r) {
+    boxes.push({
+      x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, z: (a.z + b.z) / 2,
+      hx: Math.abs(b.x - a.x) / 2 + r, hy: Math.abs(b.y - a.y) / 2 + r, hz: Math.abs(b.z - a.z) / 2 + r,
+    });
+  }
+  const { base, armA, head } = fixture;
+  // Account for the recessed fastener and sample the tight bend at the cap.
+  boxes.push({ ...base.position, hx: 0.023, hy: 0.124, hz: 0.043 });
+  armA.updateMatrix();
+  const path = armA.geometry.parameters.path;
+  let from = path.getPoint(0).applyMatrix4(armA.matrix);
+  for (const t of [0.041, 0.09, 0.17, 0.26, 0.36, 0.5, 0.64, 0.75, 0.86, 0.93, 1]) {
+    const to = path.getPoint(t).applyMatrix4(armA.matrix);
+    enclose(from, to, 0.017);
+    from = to;
+  }
+  const axis = new THREE.Vector3(0, 0.06, 0).applyQuaternion(head.quaternion);
+  enclose(head.position.clone().sub(axis), head.position.clone().add(axis), 0.058);
+  return boxes;
 }
 
-function configurePictureSpot(fixture, count, active) {
-  fixture.lightActive = active;
-  if (!active) {
-    fixture.spotIntensity = 0;
-    fixture.spotDistance = 0.01;
-    fixture.spotAngle = Math.PI / 7.5;
-    fixture.spotPenumbra = 0.7;
-    fixture.spotDecay = 2;
-    return;
-  }
-  if (count > 1) {
-    fixture.spotIntensity = 13.5;
-    fixture.spotDistance = 8.5;
-    fixture.spotAngle = Math.PI / 7.5;
-    fixture.spotPenumbra = 0.78;
-    fixture.spotDecay = 2;
-    return;
-  }
-  fixture.spotIntensity = 22;
-  fixture.spotDistance = 9;
-  fixture.spotAngle = Math.PI / 7.5;
-  fixture.spotPenumbra = 0.7;
-  fixture.spotDecay = 2;
-}
-
-function positionPictureLightFixture(slot, fixture, artH, zOffset, count, active) {
+function positionPictureLightFixture(slot, fixture, artW, artH, zOffset, count, active) {
   if (fixture.broken) return;
-  const y = pictureLightY(artH) + (count > 1 ? LARGE_ART_LAMP_Y_OFFSET : 0);
-  const x = slot.frame.position.x;
-  const targetX = slot.pic.position.x;
-  const z = slot.frame.position.z + zOffset;
+  fixture.group.visible = fixture.lightActive = active;
+  if (!active) return;
   const side = fixture.side;
-  const size = count > 1 ? LARGE_ART_LAMP_SCALE : 1;
-  const armReach = count > 1 ? LARGE_ART_LAMP_ARM_REACH : size;
-  const targetWallBias = count > 1 ? side * LARGE_ART_WALL_AIM_OFFSET : 0;
-  const inward = new THREE.Vector3(-side, 0, 0);
+  const z = slot.frame.position.z + zOffset;
   const wallSurfaceX = side * HALL_HALF_WIDTH;
-  const baseDepth = LAMP_BASE_DEPTH * size;
-  const wallPoint = new THREE.Vector3(wallSurfaceX + inward.x * (baseDepth / 2), y, z);
-  const armRootOffset = count > 1 ? baseDepth / 2 : 0.03 * size;
-  const jointPoint = new THREE.Vector3(x + (-side) * 0.23 * armReach, y - 0.02 * size, z);
-  // A deeper throw and lower aim put the soft beam on the art, clearing the wall above.
-  const headPoint = new THREE.Vector3(x + (-side) * 0.54 * armReach, y - 0.055 * size, z);
-  const targetPoint = new THREE.Vector3(targetX + targetWallBias, ART_Y - 0.06, slot.frame.position.z + zOffset * 0.9);
-  const aimDir = targetPoint.clone().sub(headPoint).normalize();
-
-  fixture.group.visible = active;
-  setFixtureModelScale(fixture, size);
-  configurePictureSpot(fixture, count, active);
-  fixture.lightLocalPosition.copy(headPoint);
-  fixture.targetLocalPosition.copy(targetPoint);
-  fixture.base.position.copy(wallPoint);
-  alignObjectToVector(fixture.base, new THREE.Vector3(0, 1, 0), inward);
-  updateRod(fixture.armA, wallPoint.clone().addScaledVector(inward, armRootOffset), jointPoint);
-  updateRod(fixture.armB, jointPoint, headPoint);
-  fixture.knuckle.position.copy(jointPoint);
-  fixture.head.position.copy(headPoint);
-  alignObjectToVector(fixture.head, new THREE.Vector3(0, 1, 0), aimDir);
-  fixture.rim.position.copy(headPoint).addScaledVector(aimDir, 0.125 * size);
-  alignObjectToVector(fixture.rim, new THREE.Vector3(0, 0, 1), aimDir);
-  fixture.lens.position.copy(headPoint).addScaledVector(aimDir, 0.132 * size);
-  alignObjectToVector(fixture.lens, new THREE.Vector3(0, 0, 1), aimDir);
-  fixture.glow.position.copy(headPoint).addScaledVector(aimDir, 0.138 * size);
-  alignObjectToVector(fixture.glow, new THREE.Vector3(0, 0, 1), aimDir);
+  const { reach, top, targetY, angle } = pictureAim(artW / count, artH, slot.pic.position.y, ART_H);
+  const mountX = wallSurfaceX + side * 0.272;
+  const joint = new THREE.Vector3(mountX - side * reach, top + 0.18, z);
+  const targetPoint = fixture.targetLocalPosition.set(slot.pic.position.x, targetY, z);
+  const aim = targetPoint.clone().sub(joint).normalize();
+  fixture.base.position.set(mountX, top - 0.185, z);
+  updateRod(fixture.armB, fixture.base.position, new THREE.Vector3(mountX, top - 0.059, z));
+  fixture.armA.position.set(mountX, top, z);
+  fixture.armA.rotation.y = side > 0 ? Math.PI : 0;
+  fixture.armA.scale.x = reach;
+  fixture.knuckle.position.copy(joint);
+  fixture.head.position.copy(joint).addScaledVector(aim, 0.118);
+  alignObjectToVector(fixture.head, new THREE.Vector3(0, 1, 0), aim);
+  fixture.boxes = fixtureBoxes(fixture);
+  for (const [part, distance] of [[fixture.rim, 0.05], [fixture.lens, 0.074], [fixture.glow, 0.088]]) {
+    part.position.copy(fixture.head.position).addScaledVector(aim, distance);
+    alignObjectToVector(part, new THREE.Vector3(0, 0, 1), aim);
+  }
+  fixture.lightLocalPosition.copy(fixture.lens.position);
+  fixture.spotIntensity = (count === 2 ? 12 : 17) * (0.65 + 0.35 * artH / ART_H);
+  fixture.spotDistance = 4.6;
+  fixture.spotAngle = angle;
+  fixture.spotPenumbra = 0.66;
+  fixture.spotDecay = 2;
   fixture.wash.visible = active;
-  fixture.wash.position.set(wallSurfaceX + inward.x * 0.014, targetPoint.y, targetPoint.z);
+  fixture.wash.position.set(wallSurfaceX - side * 0.006, targetPoint.y, targetPoint.z);
   fixture.wash.rotation.set(0, side > 0 ? -Math.PI / 2 : Math.PI / 2, 0);
   fixture.wash.scale.set(
-    count > 1 ? 0.68 : 1,
+    (artW / count + 0.82) / LIGHT_WASH_WIDTH,
     THREE.MathUtils.clamp((artH / ART_H) * (count > 1 ? 0.92 : 1), 0.5, 1.1),
     1,
   );
 }
 
 function resizePictureLight(slot, artW, artH) {
-  const count = desiredPictureLightCount(slot);
+  const count = artW > 1.34 ? 2 : 1;
   ensurePictureLightFixtures(slot);
   const offsets = pictureLightOffsets(artW, count);
   for (let i = 0; i < slot.fixtures.length; i++) {
-    positionPictureLightFixture(slot, slot.fixtures[i], artH, offsets[i] || 0, count, i < count);
+    positionPictureLightFixture(slot, slot.fixtures[i], artW, artH, offsets[i] || 0, count, i < count);
   }
 }
 
@@ -1552,12 +1596,12 @@ function makeChunk(z, slotOffset) {
   const group = new THREE.Group();
   group.position.z = z;
   scene.add(group);
-  architecture.attachChunk(group);
+  const createDisplay = architecture.attachChunk(group);
   const slots = [];
   for (let k = 0; k < ART_PER_SIDE; k++) {
     const localZ = -((k + 0.5) * ART_SPACING);
-    slots.push(makeArtwork(group, -1, localZ, slotOffset + slots.length));
-    slots.push(makeArtwork(group, 1, localZ, slotOffset + slots.length));
+    slots.push(makeArtwork(group, -1, localZ, slotOffset + slots.length, createDisplay));
+    slots.push(makeArtwork(group, 1, localZ, slotOffset + slots.length, createDisplay));
   }
   return { group, slots };
 }
@@ -1809,30 +1853,34 @@ async function prewarmScene() {
   if (contextLost) return;
   recycleChunks();
   updatePictureSpotPool();
+  setProgress(70);
+  await new Promise(requestAnimationFrame);
+  if (contextLost) return;
   if (typeof renderer.compileAsync === 'function') {
     await renderer.compileAsync(scene, camera);
   } else {
     renderer.compile(scene, camera);
   }
+  setProgress(80);
   const rotations = [
-    [0, 0],
+    [0, -0.35],
     [Math.PI / 2, 0],
     [-Math.PI / 2, 0],
     [Math.PI, 0],
     [0, 0.35],
-    [0, -0.35],
+    [yaw, pitch],
   ];
-  for (const [ry, rx] of rotations) {
+  for (const [i, [ry, rx]] of rotations.entries()) {
     if (contextLost) return;
-    camera.rotation.set(0, 0, 0, 'YXZ');
-    camera.rotateY(ry);
-    camera.rotateX(rx);
+    camera.rotation.set(rx, ry, 0, 'YXZ');
     updatePictureSpotPool();
-    renderGalleryFrame();
+    if (i === 0) architecture.prewarmWater(renderGalleryFrame);
+    else renderGalleryFrame();
+    await waitForGpu(renderer.getContext());
+    setProgress(80 + 20 * (i + 1) / rotations.length);
   }
-  camera.rotation.set(0, 0, 0, 'YXZ');
-  camera.rotateY(yaw);
-  camera.rotateX(pitch);
+  // Paint the completed bar with the final camera pose ready underneath.
+  await new Promise(requestAnimationFrame);
 }
 
 /* ============================================================
@@ -1848,13 +1896,49 @@ let ignoreNextLook = true;
 let touchPlaying = false;
 // This predicate means active visitor control on either input surface.
 const isLocked = () => TOUCH_MODE ? touchPlaying : document.pointerLockElement === canvas;
-const player = createMuseumPlayer({ eyeHeight: EYE_Y, rearLimitZ: () => getRearWallZ() - 0.6,
+const player = createMuseumPlayer({ eyeHeight: EYE_Y, halfWidth: 5.9,
+  basin: createBasin({ origin: REAR_WALL_OFFSET, spacing: ART_SPACING, chunks,
+    bodies: destruction.bodies, speakers: destruction.speakers,
+    enabled: () => !museumHorror?.active,
+    splash: architecture.splash,
+  }), rearLimitZ: () => getRearWallZ() - 0.6,
   frontLimitZ: () => horrorEnding?.frontLimitZ ?? -Infinity });
 const heldCodes = new Set();
 const keys = { forward: false, back: false, left: false, right: false, walk: false, crouch: false, jump: false, jumpPressed: false };
 const movementCodes = new Set(['KeyW', 'KeyS', 'KeyA', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight',
-  'ShiftLeft', 'ShiftRight', 'ControlLeft', 'ControlRight', 'Space']);
+  'ShiftLeft', 'ShiftRight', 'ControlLeft', 'ControlRight', 'KeyC', 'Space']);
 let jumpQueued = false;
+
+// Chrome consumes Ctrl+W before keydown unless the page is fullscreen and
+// owns W. Leave Escape and every other browser shortcut outside this lock.
+let forwardLock = null;
+function syncForwardLock() {
+  if (!movementKeyboard) return;
+  if (!isLocked() || !document.fullscreenElement || document.hidden) {
+    if (forwardLock) movementKeyboard.unlock();
+    forwardLock = null;
+    if (isLocked()) showCrouchKey('C');
+    return;
+  }
+  if (forwardLock) return;
+  const request = forwardLock = movementKeyboard.lock(['KeyW']);
+  request.then(() => {
+    if (forwardLock === request) showCrouchKey('Ctrl');
+  }, () => {
+    if (forwardLock !== request) return;
+    forwardLock = null;
+    showCrouchKey('C');
+  });
+}
+document.addEventListener('fullscreenchange', syncForwardLock);
+
+// In a window the browser can only ask before leaving. Limit that prompt to
+// the time the visitor actually holds Control during movement.
+function confirmCrouchExit(event) {
+  if (!isLocked() || focusState || plaqueSession || !keys.crouch) return;
+  event.preventDefault();
+  event.returnValue = true;
+}
 
 function syncMuseumAudioState() {
   const audible = entered && (isLocked() || guestbook.isOpen()) && !document.hidden;
@@ -1872,6 +1956,7 @@ function syncHorrorPresenceState() {
 }
 
 function clearInput() {
+  window.removeEventListener('beforeunload', confirmCrouchExit);
   touchControls?.reset();
   museumKnife.clearAttackInput();
   knifePrimaryPress = false;
@@ -1913,7 +1998,12 @@ function onKey(e, down) {
   keys.left = heldCodes.has('KeyA') || heldCodes.has('ArrowLeft');
   keys.right = heldCodes.has('KeyD') || heldCodes.has('ArrowRight');
   keys.walk = heldCodes.has('ShiftLeft') || heldCodes.has('ShiftRight');
-  keys.crouch = heldCodes.has('ControlLeft') || heldCodes.has('ControlRight');
+  const ctrl = heldCodes.has('ControlLeft') || heldCodes.has('ControlRight');
+  keys.crouch = ctrl || heldCodes.has('KeyC');
+  if (e.code === 'ControlLeft' || e.code === 'ControlRight') {
+    if (ctrl) window.addEventListener('beforeunload', confirmCrouchExit);
+    else window.removeEventListener('beforeunload', confirmCrouchExit);
+  }
   keys.jump = heldCodes.has('Space');
   if (e.code === 'Space' && down && !e.repeat) jumpQueued = true;
 }
@@ -1968,6 +2058,7 @@ updaters.push((dt) => {
     keys.jumpPressed = false;
     jumpQueued = false;
   }
+  architecture.updateWater(dt, player.state.position.z);
   recycleChunks();
   updateTextureStreaming();
   if (!focusState && !plaqueSession && (PERF_AUTOWALK || isLocked())) horrorEnding?.advance();
@@ -2003,7 +2094,7 @@ function focusPose(mesh) {
   const worldPos = new THREE.Vector3();
   mesh.getWorldPosition(worldPos);
   const normal = new THREE.Vector3(0, 0, 1).applyQuaternion(mesh.getWorldQuaternion(new THREE.Quaternion()));
-  const artDistance = TOUCH_MODE ? museumFocusDistance(mesh.geometry?.parameters, camera.aspect, CAMERA_FOV) : 1.7;
+  const artDistance = museumFocusDistance(mesh.geometry?.parameters, camera.aspect, CAMERA_FOV);
   const toPos = worldPos.clone().addScaledVector(normal, isPlaque ? PLAQUE_FOCUS_DISTANCE : artDistance);
   toPos.y = worldPos.y;
 
@@ -2133,6 +2224,7 @@ function syncTouchControls() {
 
 function updateVisitState() {
   const locked = isLocked();
+  syncForwardLock();
   clearInput();
   ignoreNextLook = true;
   enterEl.inert = locked || Boolean(plaqueSession && focusState?.phase === 'readingPlaque');
@@ -2263,13 +2355,15 @@ document.addEventListener('pointerlockerror', () => {
 });
 
 // Only the button enters: sliders, disclosure and keyboard settings never capture the pointer.
-function enterPlay() {
-  if (!preloaded) return;
+async function enterPlay() {
+  if (!preloaded || lockPending) return;
   const firstEntry = !entered;
   entered = true;
   startMuseumTrack();
-  if (firstEntry) void museumFullscreen?.enter();
-  lockPointer();
+  if (TOUCH_MODE && firstEntry) void museumFullscreen.enter();
+  // Leave click activation available for the non-raw pointer fallback.
+  await lockPointer();
+  if (!TOUCH_MODE && isLocked()) void museumFullscreen?.enter();
 }
 enterGo.addEventListener('click', enterPlay);
 
@@ -2302,13 +2396,24 @@ async function boot() {
     return;
   }
   const textureCount = Math.min(INITIAL_TEXTURE_COUNT, IMAGES.length);
-  setProgress(0, textureCount);
-  let done = 0;
-  await preloadInitialTextures(() => setProgress(++done, textureCount));
+  // Parallel asset loads share one budget. The remaining 40% covers hall
+  // construction, shader compilation and completed GPU frames.
+  let percent = 4;
+  setProgress(percent);
+  function advance(weight) {
+    percent += weight;
+    setProgress(percent);
+  }
+  await Promise.all([
+    architecture.ready.then(() => advance(4)),
+    speakerReady.then(() => advance(4)),
+    museumKnife.preload().then(() => advance(8)),
+    preloadInitialTextures(() => advance(40 / textureCount)),
+  ]);
   if (contextLost) return;
   prewarmMuseumTrack();
-  enterProg.textContent = T('正在准备展馆…', 'Preparing exhibition…', '전시 준비 중…');
   buildHall();
+  setProgress(65);
   if (PERF_STILL || PERF_AUTOWALK) {
     // Reproducible fixed/walking views for visual QA without pointer capture.
     const params = new URLSearchParams(location.search);
@@ -2316,10 +2421,11 @@ async function boot() {
       const value = Number(params.get(name) ?? fallback);
       return Number.isFinite(value) ? Math.max(min, Math.min(max, value)) : fallback;
     };
-    camera.position.z = readNumber('z', 0, -80, 0);
+    camera.position.z = readNumber('z', 0, -80, INITIAL_REAR_WALL_DISTANCE - .6);
+    camera.position.x = readNumber('x', 0, -5.5, 5.5);
     pitch = readNumber('pitch', 0, -1.2, 1.2);
     yaw = readNumber('yaw', 0, -Math.PI, Math.PI);
-    player.reset(camera.position);
+    camera.position.copy(player.reset(camera.position).position);
     recycleChunks();
     atmosphere.update(0);
   }

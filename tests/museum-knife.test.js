@@ -6,7 +6,7 @@ const vm = require('node:vm');
 
 const source = fs.readFileSync(path.join(__dirname, '../js/museum-knife.js'), 'utf8');
 // Exercise the shipped pose/state methods without allocating a GPU context.
-const motionSource = source.slice(0, source.indexOf('const KNIFE_MODEL_URL'));
+const motionSource = source.slice(0, source.indexOf('const KNIFE_MODEL_URL')).replace(/^import .*;$/gm, '');
 const { KnifeDemo, DRAW_ANIMATION } = vm.runInNewContext(`${motionSource}\n({ KnifeDemo, DRAW_ANIMATION });`);
 function knife(reduceMotion = false) {
   return Object.assign(Object.create(KnifeDemo.prototype), {
@@ -218,6 +218,21 @@ function attackController(onStrike, onSwing) {
     tick(seconds) { for (let i = 0; i < Math.ceil(seconds * 60); i++) controller.update(1 / 60, true); },
   };
 }
+
+test('the entrance shares one pending overlay load and leaves the model hidden until first use', async () => {
+  const h = attackController();
+  const ready = h.controller.preload();
+  assert.equal(h.controller.preload(), ready);
+  assert.equal(h.controller.equipped, false);
+  await h.load();
+  await ready;
+  h.tick(.2);
+  assert.equal(h.demo.state, 'hidden');
+  assert.equal(h.demo.count, 0);
+  h.controller.equip();
+  assert.equal(h.demo.state, 'drawing');
+  assert.equal(h.demo.count, 1);
+});
 
 test('a quick click while loading/drawing triggers once; stow or input clearing cancels it', async () => {
   for (const cancel of ['none', 'stow', 'clear', 'hidden']) {

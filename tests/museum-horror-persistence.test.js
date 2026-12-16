@@ -11,8 +11,9 @@ async function bootHarness(active) {
   const chunks = [];
   let restored = false;
   const context = vm.createContext({
-    window, contextLost: false, PERF_STILL: false, PERF_AUTOWALK: false,
-    INITIAL_TEXTURE_COUNT: 1, IMAGES: ['test.webp'], entered: false,
+    window, architecture: { ready: Promise.resolve() }, contextLost: false, PERF_STILL: false, PERF_AUTOWALK: false,
+    INITIAL_TEXTURE_COUNT: 1, IMAGES: ['test.webp'], entered: false, speakerReady: Promise.resolve(),
+    museumKnife: { preload: async () => calls.push('model-preload') },
     scene: {}, camera: {}, pictureLightFixtures: [], fixtureBatch: null, bloomOcclusion: null,
     enterProg: {}, enterEl: {}, T: zh => zh,
     loadImageList: async () => calls.push('images'), setProgress() {},

@@ -6,6 +6,49 @@ const vm = require('node:vm');
 
 const performanceModule = import('../js/museum-performance.js');
 
+test('warmup renders the splash once and waits for the final GPU fence before reporting 100%', async () => {
+  const source = fs.readFileSync(path.join(__dirname, '../js/museum.js'), 'utf8');
+  const { waitForGpu } = await performanceModule;
+  const progress = source.slice(source.indexOf('function setProgress('), source.indexOf('function readyToEnter('));
+  const warmup = source.slice(source.indexOf('async function prewarmScene()'), source.indexOf('const LOOK_SENS'));
+  const labels = [];
+  let pending = false, splashes = 0, frames = 0, completed = 0;
+  const gl = {
+    TIMEOUT_EXPIRED: 1, CONDITION_SATISFIED: 2,
+    fenceSync() { pending = true; return {}; },
+    flush() {},
+    clientWaitSync(fence, flags, timeout) {
+      assert.equal(timeout, 0);
+      if (pending) { pending = false; return this.TIMEOUT_EXPIRED; }
+      return this.CONDITION_SATISFIED;
+    },
+    deleteSync() { assert.equal(pending, false); completed++; },
+  };
+  const camera = { rotation: { set(x, y) { Object.assign(this, { x, y }); } } };
+  const enterProg = { style: { setProperty(name, value) {
+    assert.equal(value, enterProg.textContent);
+    assert.match(value, /^\d+%$/);
+    if (value === '100%') assert.equal(completed, frames);
+    labels.push(parseInt(value));
+  } } };
+  const run = vm.runInNewContext(`${progress}\n${warmup}\n${waitForGpu}\nprewarmScene`, {
+    requestAnimationFrame: callback => setImmediate(callback),
+    contextLost: false, enterGo: {}, enterProg, camera, scene: {}, yaw: .6, pitch: -.1,
+    recycleChunks() {}, updatePictureSpotPool() {},
+    renderer: { compileAsync: async () => {}, getContext: () => gl },
+    architecture: { prewarmWater(draw) { splashes++; draw(); } },
+    renderGalleryFrame() { frames++; },
+  });
+  await run();
+  assert.equal(splashes, 1);
+  assert.ok(frames > 1);
+  assert.equal(completed, frames);
+  assert.equal(labels.at(-1), 100);
+  assert.ok(labels.every((n, i) => !i || n > labels[i - 1]));
+  assert.equal(camera.rotation.x, -.1);
+  assert.equal(camera.rotation.y, .6);
+});
+
 test('presentation caps preserve the requested 60, 90, or 120 Hz cadence on a 180 Hz display', async () => {
   const { createMuseumFrameScheduler } = await performanceModule;
   for (const fps of [60, 90, 120]) {

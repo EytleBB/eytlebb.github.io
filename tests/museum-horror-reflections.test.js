@@ -37,7 +37,10 @@ function harness() {
   }
   const scene = new Group();
   const context = vm.createContext({
-    THREE: { MeshStandardMaterial: Material, MeshPhysicalMaterial: Material,
+    waterShader: '', WATER_EDGE: 3.033, ROOM_RADIUS: 5.9,
+    DOME_X: 4.65, DOME_Z: 6.38, SOFFIT_OFFSET: 0.39,
+    THREE: { TextureLoader: class { load(path, done) { done(); return {}; } },
+      MeshStandardMaterial: Material, MeshPhysicalMaterial: Material,
       MeshBasicMaterial: Material, MeshLambertMaterial: Material, Color, Mesh, Group,
       PlaneGeometry: class { dispose() { this.disposed = true; } } },
     Reflector,
@@ -46,7 +49,7 @@ function harness() {
   });
   vm.runInContext(`${source}\nthis.createMuseumArchitecture = createMuseumArchitecture;`, context);
   const architecture = context.createMuseumArchitecture({ scene,
-    renderer: { capabilities: { maxSamples: 4 }, getPixelRatio: () => 1 }, camera: {},
+    renderer: { capabilities: { maxSamples: 4, getMaxAnisotropy: () => 4 }, getPixelRatio: () => 1 }, camera: {},
     halfWidth: 3, ceilingY: 6.7, springY: 3.7, chunkLength: 14 });
   return { architecture, scene };
 }

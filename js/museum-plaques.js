@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { PLAQUE_WIDTH, PLAQUE_HEIGHT, plaquePlacement } from './museum-plaque-layout.js?v=guestbook-20260922-r2';
+import { PLAQUE_WIDTH, PLAQUE_HEIGHT, STAND_PARTS, plaquePlacement } from './museum-plaque-layout.js?v=landings-20261216';
 
 // Texture records belong to resident artwork slots, not the infinite hall.
 export function createMuseumPlaques({ lang, halfWidth = 3 }) {
@@ -7,6 +7,7 @@ export function createMuseumPlaques({ lang, halfWidth = 3 }) {
   const records = new Map();
   const summaries = new Map();
   const plaqueGeometry = new THREE.PlaneGeometry(PLAQUE_WIDTH, PLAQUE_HEIGHT);
+  const standGeometry = STAND_PARTS.map(part => new THREE.BoxGeometry(...part.size));
   const titleGeometry = new THREE.BoxGeometry(0.74, 0.13, 0.028);
   // Keep the title on the front; side/back faces sample the bronze canvas margin.
   const titleUV = titleGeometry.attributes.uv;
@@ -118,19 +119,28 @@ export function createMuseumPlaques({ lang, halfWidth = 3 }) {
     slot.plaque.userData.artworkId = id;
     release(old);
   }
-  function attach(slot) {
+  function attach(slot, materials) {
     const plaque = new THREE.Mesh(plaqueGeometry);
+    const stand = new THREE.Group();
+    STAND_PARTS.forEach(({ centre, finish }, i) => {
+      const mesh = new THREE.Mesh(standGeometry[i], materials[finish]);
+      mesh.position.set(...centre);
+      stand.add(mesh);
+    });
     const title = new THREE.Mesh(titleGeometry);
     // Three's default materials are immediately replaced on bind.
     plaque.material.dispose(); title.material.dispose();
     plaque.userData.kind = 'plaque'; plaque.userData.slot = slot;
-    slot.parent.add(plaque, title);
+    slot.parent.add(plaque, title, stand);
+    slot.stand = stand;
     slot.plaque = plaque; slot.titlePlaque = title;
   }
   function layout(slot, width, frameBorder) {
     const p = plaquePlacement(slot.side, width, frameBorder, slot.frame.position.z, halfWidth);
     slot.plaque.position.set(p.x, p.y, p.z);
     slot.plaque.rotation.y = p.rotationY;
+    slot.stand.position.set(p.x, 0, p.z);
+    slot.stand.rotation.y = p.rotationY;
     slot.titlePlaque.position.set(slot.side * (halfWidth - 0.03), 0.61, slot.frame.position.z);
     slot.titlePlaque.rotation.y = p.rotationY;
   }
