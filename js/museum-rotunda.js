@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { PLAQUE_WIDTH, PLAQUE_HEIGHT, plaquePlacement } from './museum-plaque-layout.js?v=guestbook-20260922-r2';
 
-import { screenRadius, ROOM_RADIUS } from './museum-basin.js?v=splash-20261216';
+import { screenRadius, ROOM_RADIUS } from './museum-basin.js?v=openhall-20261216';
 
 const turn = 2 * Math.PI;
 
@@ -186,22 +186,6 @@ export function buildRotunda({ materials: m, halfWidth, ceilingY, chunkLength },
     // Flush bronze transition between the stone and the sloping pool bed.
     add(m.gold, new THREE.BoxGeometry(0.066, 0.014, chunkLength)
       .translate(side * halfWidth, 0.004, -half));
-    for (const z of [0, -half]) {
-      // A single tapered shaft joins the soffit.
-      const x = side * (halfWidth - 0.095);
-      add(m.shadow, new THREE.CylinderGeometry(0.17, 0.211, 0.22, 32).translate(x, 0.11, z));
-      add(m.gold, new THREE.CylinderGeometry(0.176, 0.18, 0.035, 32).translate(x, 0.235, z));
-      const sweep = z === 0 ? 0.81 : 2.19;
-      const rise = z === 0 ? 4.02 : 4.94;
-      function columnRadius(v) {
-        return 0.10 + 0.069 * (1 - v) ** 3 + 0.21 * v ** 6;
-      }
-      skin(m.gold, 40, 24, (u, v) => {
-        const neck = columnRadius(v);
-        return [x + side * sweep * v ** 4 + neck * Math.cos(turn * u),
-          0.24 + rise * v, z + neck * Math.sin(turn * u)];
-      });
-    }
   }
 
   return finish();

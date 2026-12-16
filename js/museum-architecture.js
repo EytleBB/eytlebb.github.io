@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 import { Reflector } from 'three/addons/objects/Reflector.js';
 import { LIGHTING_LAYOUT } from './museum-lighting-layout.js?v=lighting-20260922-r6';
-import { buildRotunda, buildDisplay, buildRelief } from './museum-rotunda.js?v=splash-20261216';
-import { createStarlight } from './museum-starlight.js?v=splash-20261216';
+import { buildRotunda, buildDisplay, buildRelief } from './museum-rotunda.js?v=openhall-20261216';
+import { createStarlight } from './museum-starlight.js?v=openhall-20261216';
 
-import { createWater, waterShader } from './museum-water.js?v=splash-20261216';
-import { WATER_EDGE } from './museum-basin.js?v=splash-20261216';
+import { createWater, waterShader } from './museum-water.js?v=openhall-20261216';
+import { WATER_EDGE } from './museum-basin.js?v=openhall-20261216';
 
 export function createMuseumArchitecture({ scene, renderer, camera, halfWidth, ceilingY, chunkLength }) {
   const width = halfWidth * 4; // Walking lane and two recessed galleries.
@@ -142,8 +142,8 @@ export function createMuseumArchitecture({ scene, renderer, camera, halfWidth, c
   `, 'lime');
   materials.gold = finish(0xd6ad75, 0.36, 0.93, `
     float grazing = pow(max(0.0, 1.0 - abs(dot(normal, normalize(vViewPosition)))), 2.0);
-    float shaft = smoothstep(2.63, 2.85, abs(surface.x)) * (1.0 - smoothstep(3.15, 3.47, abs(surface.x)));
-    float shade = 1.0 - 0.73 * shaft * (1.0 - smoothstep(0.35, 2.3, height));
+    float nearPoolEdge = smoothstep(2.63, 2.85, abs(surface.x)) * (1.0 - smoothstep(3.15, 3.47, abs(surface.x)));
+    float shade = 1.0 - 0.73 * nearPoolEdge * (1.0 - smoothstep(0.35, 2.3, height));
     reflectedLight.indirectSpecular *= shade;
     reflectedLight.indirectDiffuse *= shade;
     indirect = shade * amber * (0.006 + 0.022 * grazing);
@@ -295,11 +295,7 @@ export function createMuseumArchitecture({ scene, renderer, camera, halfWidth, c
         float fresnel = 0.056 + 0.45 * pow(1.0 - max(view.y,0.0), 4.0);
         vec3 result = mix(base, reflected, fresnel);
         float sill = exp(-abs(x - 2.92) * 4.6);
-        float offsetZ = mod(p.y - bayOrigin + stationSpacing * 0.25, stationSpacing * 0.5)
-          - stationSpacing * 0.25;
-        float post = length(vec2(x - 2.905, offsetZ));
         result += vec3(0.11,0.059,0.023) * sill * poolStrength;
-        result *= 1.0 - 0.82 * exp(-max(0.0,post - 0.2) * 6.2);
 
         result = mix(result,fog,distanceFade);
         gl_FragColor = vec4(result,1.0);

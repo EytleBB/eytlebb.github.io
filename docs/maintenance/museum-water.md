@@ -1,7 +1,7 @@
 # 圆厅浅水预览
 
 本次修改基于 2a15dd9 和本机 codex/museum-starlight 的 3ac99aa 及其圆厅草稿。
-使用 scripts/assemble-site.py 组装，在 /museum 进入。面向初始方向，在第一根立柱靠展墙一侧的空隙横移，可从左右任一侧进入浅水。沿外墙可走到下一段展墙后方。检查移动、跳跃落地、静止消波、暂停恢复和返回主走廊。固定视角可用 /museum?perf=still&x=4.65&z=-4&pitch=-0.92 。
+使用 scripts/assemble-site.py 组装，在 /museum 进入。面向初始方向，从相邻展墙之间横移，可从左右任一侧进入浅水。沿外墙可走到下一段展墙后方。检查移动、跳跃落地、静止消波、暂停恢复和返回主走廊。固定视角可用 /museum?perf=still&x=4.65&z=-4&pitch=-0.92 。
 
 ## 材质来源
 

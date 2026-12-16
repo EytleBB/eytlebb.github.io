@@ -6,8 +6,8 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
-import { createMuseumArchitecture } from './museum-architecture.js?v=splash-20261216';
-import { createBasin, pictureAim } from './museum-basin.js?v=splash-20261216';
+import { createMuseumArchitecture } from './museum-architecture.js?v=openhall-20261216';
+import { createBasin, pictureAim, screenRadius } from './museum-basin.js?v=openhall-20261216';
 import { createMuseumPlayer } from './museum-player.js?v=splash-20261216';
 import { createMuseumTouchControls, museumFocusDistance } from './museum-touch.js?v=museum-release-20260927';
 import { createMuseumFullscreen } from './museum-fullscreen.js?v=museum-release-20260927';
@@ -623,15 +623,14 @@ const POOL = Math.ceil((FORWARD_VIEW_BUFFER + CHUNK_RETARGET_PREPARE_DISTANCE) /
 const FLOOR_LEN = CHUNK_LEN * (POOL + 1);
 const ART_PER_SIDE = 2;
 const ART_SPACING = CHUNK_LEN / ART_PER_SIDE;
-const PILLAR_SPACING = CHUNK_LEN; // one left/right pilaster pair per chunk
-const SPEAKER_PILLAR_INTERVAL = 13;
-const SPEAKER_SPACING = PILLAR_SPACING * SPEAKER_PILLAR_INTERVAL;
+const SPEAKER_SPACING = CHUNK_LEN * 13;
 const SPEAKER_COVERAGE_DISTANCE = SPEAKER_SPACING / 2;
-const REAR_PILLAR_Z = REAR_WALL_OFFSET - CHUNK_LEN - ART_SPACING;
-const FIRST_SPEAKER_Z = REAR_PILLAR_Z
-  - Math.round((REAR_PILLAR_Z - SPAWN_Z) / PILLAR_SPACING) * PILLAR_SPACING;
+const SPEAKER_ANCHOR_Z = REAR_WALL_OFFSET - CHUNK_LEN - ART_SPACING;
+const FIRST_SPEAKER_Z = SPEAKER_ANCHOR_Z
+  - Math.round((SPEAKER_ANCHOR_Z - SPAWN_Z) / CHUNK_LEN) * CHUNK_LEN;
 const SPEAKER_POOL_SIZE = 4;
-const SPEAKER_WALL_X = HALL_HALF_WIDTH - 0.07;
+// Each speaker sits at a narrow point of the outer screen, on a 0.33 m bracket.
+const SPEAKER_WALL_X = screenRadius(0, ART_SPACING) - 0.32;
 const SPEAKER_Y = 3.12;
 const SPEAKER_REF_DISTANCE = 4;
 const SPEAKER_EDGE_GAIN = 0.18;
@@ -849,7 +848,7 @@ function updateSpeakerPool() {
     if (rig) setSpeakerRigIndex(rig, index);
   }
 
-  // Coverage is measured along the pillar grid. The panner adds natural 3D
+  // Coverage is measured along the hall. The panner adds natural 3D
   // attenuation inside that cell; its non-zero edge gain avoids a silent seam.
   const nearestDistance = Math.abs(camera.position.z - speakerZForIndex(nearestIndex));
   const activeIndex = nearestDistance <= SPEAKER_COVERAGE_DISTANCE ? nearestIndex : null;

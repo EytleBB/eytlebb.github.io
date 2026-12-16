@@ -18,25 +18,33 @@ async function visitor(side, z, x = 0) {
   } };
 }
 
-test('both pools can be entered and left, without walking through the wall or column', async () => {
+test('display walls and plaques still block movement on both sides', async () => {
   for (const side of [-1,1]) {
     const out = { moveRight: side };
-    for (const z of [-3.5, -7, -3.5 + side * 2.4]) {
+    for (const z of [-3.5, -3.5 + side * 2.4]) {
       const app = await visitor(side, z);
       assert.ok(Math.abs(app.move(out, 100).x) < 3);
       assert.equal(app.splashes.length, 0);
     }
-    const app = await visitor(side, -7 + side * 0.81);
-    const p = app.move(out, 95);
-    assert.ok(Math.abs(p.x) > 4 && Math.abs(p.x) < 5.3);
-    assert.ok(Math.abs(p.y - 1.495) < 0.001);
-    assert.ok(app.splashes.length > 1);
-    const count = app.splashes.length;
-    app.move({}, 90);
-    assert.equal(app.splashes.length, count);
-    const dry = app.move({ moveRight: -side }, 72);
-    assert.ok(Math.abs(dry.x) < 2.6);
-    assert.equal(dry.y, 1.65);
+  }
+});
+
+test('both pools are accessible through the former column positions and alongside them', async () => {
+  for (const side of [-1,1]) {
+    const out = { moveRight: side };
+    for (const z of [-7, -7 + side * 0.81]) {
+      const app = await visitor(side, z);
+      const p = app.move(out, 95);
+      assert.ok(Math.abs(p.x) > 4 && Math.abs(p.x) < 5.3);
+      assert.ok(Math.abs(p.y - 1.495) < 0.001);
+      assert.ok(app.splashes.length > 1);
+      const count = app.splashes.length;
+      app.move({}, 90);
+      assert.equal(app.splashes.length, count);
+      const dry = app.move({ moveRight: -side }, 72);
+      assert.ok(Math.abs(dry.x) < 2.6);
+      assert.equal(dry.y, 1.65);
+    }
   }
 });
 

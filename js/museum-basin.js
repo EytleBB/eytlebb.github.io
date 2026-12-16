@@ -44,8 +44,6 @@ export function createBasin({ origin, spacing, chunks, enabled, splash }) {
       return;
     }
     const dz = p.z - origin;
-    const postZ = origin + Math.round(dz / spacing) * spacing;
-    separate(p, v, side * 2.905, postZ, 0.45);
     const outside = screenRadius(dz, spacing) - 0.40;
     if (Math.abs(p.x) > outside) {
       p.x = side * outside;
