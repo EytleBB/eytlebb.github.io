@@ -37,19 +37,22 @@ body.museum-horror .museum-horror-visual {
 }
 body.museum-horror :is(select,option) { font-family:MuseumObfuscated,monospace; }
 body.museum-horror :is(input,textarea)::placeholder { font-family:MuseumObfuscated,monospace; }
-body.museum-horror #title { border-color:#794d45; }
 body.museum-horror #enter {
-  background:linear-gradient(90deg,rgba(9,3,7,.84),rgba(9,3,7,.46) 55%,rgba(9,3,7,.28)),
-    linear-gradient(0deg,rgba(9,2,5,.7),transparent 75%);
+  background:linear-gradient(180deg,rgba(9,3,7,.8),rgba(9,3,7,.38) 48%,rgba(9,2,5,.88));
 }
-body.museum-horror #museum-settings { background:rgba(16,8,11,.94); }
-body.museum-horror :is(.key,.wide-key,#exit-btn,.touch-inspect,.touch-menu) {
+body.museum-horror .settings-fields { background:rgba(16,8,11,.94); }
+body.museum-horror :is(.key,.wide-key,#exit-btn,.touch-stick,#art-hint),
+body.museum-horror #touch-controls .touch-button {
   border-color:rgba(143,83,75,.4); background-color:rgba(24,9,12,.65);
+}
+body.museum-horror #enter .go {
+  background:#211015; color:var(--ivory); box-shadow:inset 0 0 0 1px var(--champagne);
 }
 body.museum-horror #enter .go:hover { background:#311518; border-color:#976057; }
 body.museum-horror :is(button,summary,input,select):focus-visible { outline-color:#bc8c86; }
 body.museum-horror :is(select,option) { color:var(--horror-text); background:#170c10; }
 body.museum-horror .museum-guestbook {
+  --mount:#10090c;
   --paper:#180e12; --paper-light:#201116; --ink:#bc8c86; --ink-soft:#946e6a;
   --bronze:#95625a; --hairline:rgba(151,89,78,.23);
   border-color:#553832; color:var(--ink); background:var(--paper);
