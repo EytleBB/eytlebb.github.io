@@ -6,7 +6,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
-import { createMuseumArchitecture } from './museum-architecture.js?v=eaves-20261216';
+import { createMuseumArchitecture } from './museum-architecture.js?v=walnut-20261216';
 import { createBasin, pictureAim, screenRadius } from './museum-basin.js?v=eaves-20261216';
 import { createMuseumPlayer } from './museum-player.js?v=splash-20261216';
 import { createMuseumTouchControls, museumFocusDistance } from './museum-touch.js?v=museum-release-20260927';

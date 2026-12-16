@@ -179,7 +179,7 @@ export function buildRotunda({ materials: m, halfWidth, ceilingY, chunkLength },
       const stave = new THREE.BoxGeometry(0.115, SCREEN_HEIGHT, 0.042)
         .rotateY(side * 0.3).translate(baseX - side * 0.052, SCREEN_HEIGHT / 2, z)
         .applyMatrix4(new THREE.Matrix4().makeShear(0, 0, lean, 0, 0, 0));
-      add(i % 8 === 0 ? m.gold : m.wood, stave);
+      add(m.wood, stave);
     }
     wire(m.warm, [0, -half, -chunkLength].map(z => [headX - side * 0.14, SCREEN_HEIGHT, z]), 0.022);
     wire(m.warm, Array.from({ length: 97 }, (_, i) => {
