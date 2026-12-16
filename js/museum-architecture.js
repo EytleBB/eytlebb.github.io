@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 import { Reflector } from 'three/addons/objects/Reflector.js';
 import { LIGHTING_LAYOUT } from './museum-lighting-layout.js?v=lighting-20260922-r6';
-import { buildRotunda, buildDisplay, buildRelief } from './museum-rotunda.js?v=water-20261216';
-import { createStarlight } from './museum-starlight.js?v=water-20261216';
+import { buildRotunda, buildDisplay, buildRelief } from './museum-rotunda.js?v=splash-20261216';
+import { createStarlight } from './museum-starlight.js?v=splash-20261216';
 
-import { createWater, waterShader } from './museum-water.js?v=water-20261216';
-import { WATER_EDGE } from './museum-basin.js?v=water-20261216';
+import { createWater, waterShader } from './museum-water.js?v=splash-20261216';
+import { WATER_EDGE } from './museum-basin.js?v=splash-20261216';
 
 export function createMuseumArchitecture({ scene, renderer, camera, halfWidth, ceilingY, chunkLength }) {
   const width = halfWidth * 4; // Walking lane and two recessed galleries.
@@ -43,13 +43,7 @@ export function createMuseumArchitecture({ scene, renderer, camera, halfWidth, c
         shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>
           uniform sampler2D grainMap, detailMap;`)
           .replace('#include <map_fragment>', `#include <map_fragment>
-          vec2 grainUV = vec2(
-            #ifdef USE_INSTANCING
-              (grainAlong - 0.5) * 5.7,
-            #else
-              surface.z + surface.x,
-            #endif
-            surface.y) * ${metal ? 'vec2(0.7, 1.45)' : wood ? '0.81' : '0.58'};
+          vec2 grainUV = grainCoord * ${metal ? 'vec2(0.7, 1.45)' : wood ? '0.81' : '0.58'};
           vec3 grainColor = texture2D(grainMap,grainUV).rgb;
           ${metal ? 'diffuseColor.rgb *= 0.82 + 0.36 * grainColor.r;' :
             'diffuseColor.rgb *= grainColor; vec3 detail = texture2D(detailMap,grainUV).rgb;'}`)
@@ -69,12 +63,20 @@ export function createMuseumArchitecture({ scene, renderer, camera, halfWidth, c
       }
       shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>
         varying vec3 surface;
-        varying float radial; varying float grainAlong;`).replace('#include <begin_vertex>', `#include <begin_vertex>
+        varying float radial;
+        varying vec2 grainCoord;`).replace('#include <begin_vertex>', `#include <begin_vertex>
         surface = position;
-        radial = 1.0 - uv.y; grainAlong = uv.x;`);
+        radial = 1.0 - uv.y;
+        #ifdef USE_INSTANCING
+          // Use the unfolded length of the display for every texture layer.
+          grainCoord = vec2(uv.x, position.y * length(instanceMatrix[1].xyz));
+        #else
+          grainCoord = vec2(position.z + position.x, position.y);
+        #endif`);
       shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>
         varying vec3 surface;
-        varying float radial; varying float grainAlong;
+        varying float radial;
+        varying vec2 grainCoord;
         uniform float covePower;
         float fleck(vec2 p) {
           vec3 f = fract(p.xyx * vec3(0.1031, 0.1030, 0.0973));
@@ -121,7 +123,7 @@ export function createMuseumArchitecture({ scene, renderer, camera, halfWidth, c
     indirect = amber * (0.003 + 0.046 * upLight + 0.037 * cove) * facing;
   `, 'brass');
   materials.plaster = finish(0xe2ded7, 0.78, 0, `
-    vec2 p = vec2(surface.z + abs(surface.x), height);
+    vec2 p = grainCoord;
     float falloff = exp(-max(abs(surface.x) - 3.0, 0.0) * 6.8);
     float grain = fibre(p * 45.0);
     float sand = fibre(p * 3.7 + grain * 0.17);
@@ -147,7 +149,7 @@ export function createMuseumArchitecture({ scene, renderer, camera, halfWidth, c
     indirect = shade * amber * (0.006 + 0.022 * grazing);
   `, 'brass');
   materials.wood = finish(0xcac4bd, 0.58, 0.0, `
-    float grain = fibre(vec2((surface.z + surface.x) * 96.0, height * 2.3));
+    float grain = fibre(grainCoord * vec2(96.0, 2.3));
     float spill = exp(-abs(height - 0.12) * 2.4) + exp(-abs(height - 3.72) * 2.1);
     indirect = diffuseColor.rgb * (0.035 + grain * 0.19 + 0.89 * spill) + amber * spill * 0.034;
   `, 'wood');
@@ -261,12 +263,6 @@ export function createMuseumArchitecture({ scene, renderer, camera, halfWidth, c
           mix(hash(cell+vec2(0,1)), hash(cell+vec2(1,1)), f.x), f.y);
       }
       ${waterShader}
-      // Box-filter thin inlays/seams: subpixel lines lose coverage instead of
-      // becoming a screen-wide pattern of equally dark one-pixel stair steps.
-      float line(float v, float w) {
-        float footprint = max(fwidth(v),0.00001);
-        return (clamp(v+footprint*0.5,-w,w)-clamp(v-footprint*0.5,-w,w))/footprint;
-      }
       void main() {
         vec2 p = vWorld.xz;
         float x = abs(p.x);
@@ -275,8 +271,7 @@ export function createMuseumArchitecture({ scene, renderer, camera, halfWidth, c
         vec2 streak = vec2(p.x * 68.0, p.y * 6.0 + wash * 2.8);
         float grain = mix(noise(streak), 0.5, smoothstep(0.52, 1.5, length(fwidth(streak))));
         float finish = 0.83 + wash * 0.16 + grain * 0.12;
-        // The curved metal line separates blue-grey stone from the limestone
-        // apron. Its period is one display bay, independent of camera movement.
+        // Preserve the original two stone finishes at the curved joint.
         vec2 du = dFdx(p) * 0.25, dv = dFdy(p) * 0.25;
         float phase = (p.y - bayOrigin) * 12.56637061 / stationSpacing;
         float distanceFade = smoothstep(18.0,82.0,distance(cameraPosition,vWorld));
@@ -299,8 +294,6 @@ export function createMuseumArchitecture({ scene, renderer, camera, halfWidth, c
         vec3 reflected = texture2D(tDiffuse, uv + offset, 2.38 + detail.b * 1.65).rgb;
         float fresnel = 0.056 + 0.45 * pow(1.0 - max(view.y,0.0), 4.0);
         vec3 result = mix(base, reflected, fresnel);
-        float inlay = max(line(border, 0.016), line(border + 0.069, 0.004));
-        result = mix(result, vec3(0.40,0.235,0.086) * finish + 0.21 * reflected, inlay);
         float sill = exp(-abs(x - 2.92) * 4.6);
         float offsetZ = mod(p.y - bayOrigin + stationSpacing * 0.25, stationSpacing * 0.5)
           - stationSpacing * 0.25;
@@ -383,7 +376,7 @@ export function createMuseumArchitecture({ scene, renderer, camera, halfWidth, c
   }
   function setReflectionsEnabled(value) {
     reflectionsEnabled = Boolean(value);
-    if (water && !reflectionsEnabled) water.drops.visible = false;
+    if (water) water.spray.visible = reflectionsEnabled;
     syncFloorPools();
     if (!reflection) return;
     // Hiding Reflector also prevents its onBeforeRender secondary camera pass.
@@ -411,6 +404,6 @@ export function createMuseumArchitecture({ scene, renderer, camera, halfWidth, c
   function updateWater(dt, z) {
     if (reflectionsEnabled && water) water.update(dt, z, reflection.material.uniforms);
   }
-  return { ready: Promise.all(loading), updateWater, splash: (x, z, power) => water.splash(x, z, power),
+  return { ready: Promise.all(loading), updateWater, splash: impact => water.splash(impact),
     materials, attachChunk, makeFloor, makeRearWall, resize, setBlackout, setReflectionsEnabled };
 }

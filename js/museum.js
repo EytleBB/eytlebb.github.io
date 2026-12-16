@@ -6,20 +6,20 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
-import { createMuseumArchitecture } from './museum-architecture.js?v=water-20261216';
-import { createBasin, pictureAim } from './museum-basin.js?v=water-20261216';
-import { createMuseumPlayer } from './museum-player.js?v=water-20261216';
+import { createMuseumArchitecture } from './museum-architecture.js?v=splash-20261216';
+import { createBasin, pictureAim } from './museum-basin.js?v=splash-20261216';
+import { createMuseumPlayer } from './museum-player.js?v=splash-20261216';
 import { createMuseumTouchControls, museumFocusDistance } from './museum-touch.js?v=museum-release-20260927';
 import { createMuseumFullscreen } from './museum-fullscreen.js?v=museum-release-20260927';
 import { createMuseumFrameScheduler } from './museum-performance.js?v=museum-release-20260927';
 import { createMuseumBloomOcclusion } from './museum-bloom-occlusion.js?v=museum-release-20260927';
 import { createMuseumFixtureBatch } from './museum-fixture-batch.js?v=museum-release-20260927';
-import { createMuseumAtmosphere } from './museum-atmosphere.js?v=water-20261216';
+import { createMuseumAtmosphere } from './museum-atmosphere.js?v=splash-20261216';
 import { createMuseumPlaques } from './museum-plaques.js?v=museum-release-20260927';
 import { PLAQUE_FOCUS_DISTANCE } from './museum-plaque-layout.js?v=museum-release-20260927';
 import { createMuseumGuestbook } from './museum-guestbook.js?v=museum-release-20260927';
 import { createMuseumKnifeController } from './museum-knife.js?v=museum-release-20260927';
-import { createMuseumSounds } from './museum-sounds.js?v=water-20261216';
+import { createMuseumSounds } from './museum-sounds.js?v=splash-20261216';
 import { createMuseumDestruction } from './museum-destruction.js?v=museum-release-20260927';
 import { createMuseumHorror } from './museum-horror.js?v=horror-intensity-20261003';
 import { createMuseumHorrorPresence } from './museum-horror-presence.js?v=horror-intensity-20261003';
@@ -1844,10 +1844,7 @@ const isLocked = () => TOUCH_MODE ? touchPlaying : document.pointerLockElement =
 const player = createMuseumPlayer({ eyeHeight: EYE_Y, halfWidth: 5.9,
   basin: createBasin({ origin: REAR_WALL_OFFSET, spacing: ART_SPACING, chunks,
     enabled: () => !museumHorror?.active,
-    splash(x, z, power) {
-      architecture.splash(x, z, power);
-      museumSounds.splash(x, z, power);
-    },
+    splash: architecture.splash,
   }), rearLimitZ: () => getRearWallZ() - 0.6,
   frontLimitZ: () => horrorEnding?.frontLimitZ ?? -Infinity });
 const heldCodes = new Set();

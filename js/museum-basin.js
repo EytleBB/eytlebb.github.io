@@ -111,19 +111,29 @@ export function createRipples(origin, spacing) {
     }
   }
 
-  function disturb(x, z, energy) {
-    follow(z);
+  function disturb(x, z, energy, vx = 0, vz = 0) {
+    if (Math.abs(x) <= WATER_EDGE || Math.abs(x) >= screenRadius(z - origin, spacing) - 0.1) return;
+    if (Math.abs(z - start - 6) >= 5) follow(z);
     const cx = (Math.abs(x) - WATER_EDGE) * SCALE;
     const cy = (z - start) * SCALE;
     const side = x < 0 ? 0 : GRID;
+    // Texture X grows away from the walkway in both basins.
+    const speed = Math.hypot(vx, vz);
+    const dx = speed ? Math.sign(x) * vx / speed : 0;
+    const dz = speed ? vz / speed : 0;
+    const drive = Math.min(1, speed / 3);
     for (let j = Math.floor(cy) - 9; j <= cy + 9; j++) {
       for (let i = Math.max(0, Math.floor(cx) - 9); i <= Math.min(edge[j] - 1, cx + 9); i++) {
-        const r2 = ((i - cx) ** 2 + (j - cy) ** 2) / 13;
+        const along = (i - cx) * dx + (j - cy) * dz;
+        const r2 = ((i - cx) ** 2 + (j - cy) ** 2 - 0.46 * drive * along * along) / 13;
         const index = j * stride + side + i;
         // A depression and a raised rim displace nearly equal volumes.
-        const delta = 0.024 * energy * (r2 - 1) * Math.exp(-r2);
+        // Inject horizontal momentum as a positive bow and negative wake.
+        const envelope = 0.028 * energy * Math.exp(-r2);
+        const impulse = drive * along * 0.24 * envelope;
+        const delta = (r2 - 1) * envelope + impulse;
         height[index] += delta;
-        previous[index] += delta * 0.68;
+        previous[index] += delta * 0.68 - impulse * 0.32;
       }
     }
     remaining = 240;
@@ -172,4 +182,22 @@ export function createRipples(origin, spacing) {
     return true;
   }
   return { pixels, disturb, update, get start() { return start; } };
+}
+
+// Resolve ejection into the direction of travel and a perpendicular axis.
+// The moving foot sweeps an open crescent. Vertical entry displaces a full ring.
+export function sprayVelocity(impact, theta, lift, spread) {
+  const { vx, vz, entrySpeed = 0, power, foot = 0 } = impact;
+  const speed = Math.hypot(vx, vz);
+  const forwardX = speed ? vx / speed : 0;
+  const forwardZ = speed ? vz / speed : -1;
+  const scale = Math.sqrt(power);
+  const radius = spread * scale;
+  const forward = Math.cos(theta) * radius + speed * (entrySpeed ? 0.29 : 0.44) * Math.min(scale, 1);
+  const lateral = (Math.sin(theta) + 0.15 * foot) * radius;
+  return {
+    vx: forwardX * forward - forwardZ * lateral,
+    vz: forwardZ * forward + forwardX * lateral,
+    vy: scale * lift,
+  };
 }

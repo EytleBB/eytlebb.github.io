@@ -1,61 +1,182 @@
 import * as THREE from 'three';
-import { createRipples, GRID, ROWS, SCALE, WATER_EDGE, WATER_DEPTH } from './museum-basin.js?v=water-20261216';
+import { createRipples, GRID, ROWS, SCALE, WATER_EDGE, WATER_DEPTH, screenRadius, sprayVelocity } from './museum-basin.js?v=splash-20261216';
 
-// Reuse the floor's planar reflection. Only the two side strips need
-// refraction. Keep impacts in world coordinates as the floor follows the eye.
+const gravity = 9.81;
+const level = 0.006;
+const segments = 56;
+const rings = 5;
+const maxSheets = 4;
+
+// A thin, breaking lip joins adjacent ejection trajectories until surface
+// tension gives way. All active fronts share one dynamic vertex buffer.
+function createSheets() {
+  const geometry = new THREE.BufferGeometry();
+  const columns = segments + 1;
+  const count = columns * rings * maxSheets;
+  const position = new THREE.BufferAttribute(new Float32Array(count * 3), 3);
+  const opacity = new THREE.BufferAttribute(new Float32Array(count), 1);
+  geometry.setAttribute('position', position.setUsage(THREE.DynamicDrawUsage));
+  geometry.setAttribute('opacity', opacity.setUsage(THREE.DynamicDrawUsage));
+  const indices = [];
+  for (let n = 0; n < maxSheets; n++) {
+    for (let row = 0; row < rings - 1; row++) {
+      for (let i = 0; i < segments; i++) {
+        const j = (n * rings + row) * columns + i;
+        indices.push(j, j + columns, j + 1, j + 1, j + columns, j + columns + 1);
+      }
+    }
+  }
+  geometry.setIndex(indices);
+  const mesh = new THREE.Mesh(geometry, new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true,
+    vertexShader: `
+      attribute float opacity;
+      varying float coverage;
+      varying vec3 eye;
+      void main() {
+        coverage = opacity;
+        vec4 v = modelViewMatrix * vec4(position, 1.);
+        eye = -v.xyz;
+        gl_Position = projectionMatrix * v;
+      }`,
+    fragmentShader: `
+      varying float coverage;
+      varying vec3 eye;
+      void main() {
+        vec3 n = normalize(cross(dFdx(eye),dFdy(eye)));
+        vec3 v = normalize(eye);
+        float rim = pow(1.0 - abs(dot(n,v)), 3.0);
+        vec3 ray = reflect(-v,n) * mat3(viewMatrix);
+        float light = pow(max(0.0, ray.y), 12.0) + pow(max(0.,abs(ray.x)), 25.);
+        vec3 c = mix(vec3(0.035,0.102,0.128),vec3(0.46,0.61,0.68),rim);
+        gl_FragColor = vec4(c + vec3(1.,0.86,0.68)*light,coverage * (0.46 + 0.48*rim));
+      }`,
+  }));
+  mesh.frustumCulled = false;
+  mesh.visible = false;
+  const sheets = [];
+  function launch(impact) {
+    if (sheets.length >= maxSheets) sheets.shift();
+    const jets = [];
+    const phase = Math.random() * 2 * Math.PI;
+    const full = impact.entrySpeed > 0;
+    for (let i = 0; i <= segments; i++) {
+      const u = i / segments;
+      const a = (u - 0.5) * (full ? 2 * Math.PI : 4.1);
+      const crest = 0.28 * Math.sin(7 * a + phase) + 0.16 * Math.sin(17 * a - phase);
+      const fade = full ? 1 : Math.sin(Math.PI * u) ** 0.45;
+      const v = sprayVelocity(impact, a, (1.48 + crest) * fade, 1.02 - crest * 0.42);
+      jets.push({ ...v, fade });
+    }
+    sheets.push({ jets, impact, age: 0 });
+  }
+  function update(dt) {
+    if (!sheets.length) return;
+    let n = 0;
+    for (const sheet of sheets) {
+      const { jets, impact } = sheet;
+      const t = sheet.age += dt;
+      const life = t / (0.30 * Math.sqrt(impact.power));
+      if (life >= 1) continue;
+      for (let i = 0; i <= segments; i++) {
+        const jet = jets[i];
+        const y = Math.max(0, (jet.vy - gravity * t / 2) * t);
+        for (let row = 0; row < rings; row++) {
+          const f = row / (rings - 1);
+          const travel = t * (0.58 + 0.42 * f * f);
+          const idx = (n * rings + row) * columns + i;
+          position.setXYZ(idx, impact.x + travel * jet.vx, level + y * f, impact.z + travel * jet.vz);
+          opacity.setX(idx, Math.min(1,y * 40) * jet.fade * (1 - life * life) * (0.28 + 0.72 * f ** 4));
+        }
+      }
+      sheets[n++] = sheet;
+    }
+    sheets.length = n;
+    mesh.visible = n > 0;
+    geometry.setDrawRange(0, n * segments * (rings - 1) * 6);
+    position.needsUpdate = opacity.needsUpdate = true;
+  }
+  return { mesh, launch, update };
+}
+
 export function createWater(scene, origin, spacing) {
   const field = createRipples(origin, spacing);
   const waves = new THREE.DataTexture(new Uint8Array(field.pixels.buffer), GRID * 2, ROWS);
   waves.minFilter = waves.magFilter = THREE.LinearFilter;
   waves.needsUpdate = true;
-  const capacity = 180;
+  const capacity = 360;
   const visible = [];
   const pivot = new THREE.Object3D();
-  const drops = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 6, 4),
-    new THREE.MeshPhysicalMaterial({ color: 0x9ed4df, transparent: true, opacity: 0.68,
-      depthWrite: false, roughness: 0.08, metalness: 0.15, envMapIntensity: 2.4 }), capacity);
+  const up = new THREE.Vector3(0,1,0), tangent = new THREE.Vector3();
+  const drops = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 7, 5),
+    new THREE.MeshPhysicalMaterial({ color: 0xa9ced8, transparent: true, opacity: 0.76,
+      depthWrite: false, roughness: 0.085, metalness: 0, envMapIntensity: 3.2,
+      specularIntensity: 1, clearcoat: 0.6, clearcoatRoughness: 0.075 }), capacity);
   drops.count = 0;
   drops.frustumCulled = false;
   drops.visible = false;
-  scene.add(drops);
+  const sheets = createSheets();
+  const spray = new THREE.Group();
+  spray.add(sheets.mesh, drops);
+  scene.add(spray);
 
-  function splash(x, z, power) {
-    field.disturb(x, z, power);
-    for (let n = 0; n < 32 * power && visible.length < capacity; n++) {
-      const a = Math.random() * Math.PI * 2;
-      const speed = (0.16 + Math.random() * 0.76) * Math.sqrt(power);
-      visible.push({ x, z, y: 0.014, vx: Math.cos(a) * speed, vz: Math.sin(a) * speed,
-        vy: (0.45 + Math.random() * 1.48) * Math.sqrt(power), size: 0.003 + Math.random() * 0.008 });
+  function splash(impact) {
+    const { x, z, power, vx, vz, wake, entrySpeed } = impact;
+    field.disturb(x, z, power, vx, vz);
+    if (wake || power < 0.1) return;
+    sheets.launch(impact);
+    const total = Math.round(85 * power);
+    for (let n = 0; n < total && visible.length < capacity; n++) {
+      const a = (Math.random() - 0.5) * (entrySpeed ? 2 * Math.PI : 4.55);
+      const radius = 0.002 + 0.009 * Math.random() ** 2;
+      const lift = 0.62 + 1.76 * Math.random() + 0.23 * Math.cos(7 * a);
+      const v = sprayVelocity(impact, a, lift, 0.5 + Math.random() * 1.15);
+      visible.push({ x, z, y: level, ...v, radius });
     }
   }
+
   function update(dt, z, uniforms) {
     uniforms.waterTime.value += dt;
-    if (field.update(dt, z)) {
-      uniforms.waveStart.value = field.start;
-      waves.needsUpdate = true;
-    }
-    if (!visible.length) return;
+    sheets.update(dt);
     let count = 0;
     for (const d of visible) {
-      d.x += d.vx * dt;
-      d.z += d.vz * dt;
-      d.y += (d.vy - 4.905 * dt) * dt;
-      d.vy -= 9.81 * dt;
-      if (d.y <= 0.006) {
-        if (Math.abs(d.x) > WATER_EDGE && d.size > 0.009) field.disturb(d.x, d.z, d.size * 6);
+      // Quadratic drag is stronger on fine spray. Clamp to the actual
+      // flight time so a long frame does not shift the secondary ring.
+      const fall = (d.vy + Math.sqrt(d.vy ** 2 + 2 * gravity * (d.y - level))) / gravity;
+      const h = Math.min(fall, dt);
+      const drag = 1 / (1 + 0.00022 * h * Math.hypot(d.vx,d.vz) / d.radius);
+      d.vx *= drag;
+      d.vz *= drag;
+      d.x += d.vx * h;
+      d.z += d.vz * h;
+      d.y += (d.vy - gravity * h * 0.5) * h;
+      d.vy -= gravity * h;
+      if (Math.abs(d.x) >= screenRadius(d.z - origin, spacing) - 0.10) continue;
+      if (fall <= dt) {
+        if (d.radius > 0.0075 && Math.abs(d.x) > WATER_EDGE) {
+          field.disturb(d.x, d.z, d.radius * Math.abs(d.vy) * 1.9);
+        }
         continue;
       }
       pivot.position.set(d.x, d.y, d.z);
-      pivot.scale.set(d.size, d.size * (1 + 0.52 * Math.abs(d.vy)), d.size);
+      tangent.set(d.vx, d.vy, d.vz);
+      const stretch = Math.min(3, 1 + 0.52 * tangent.length());
+      pivot.quaternion.setFromUnitVectors(up, tangent.normalize());
+      const width = d.radius / Math.sqrt(stretch);
+      pivot.scale.set(width, d.radius * stretch, width);
       pivot.updateMatrix();
       drops.setMatrixAt(count, pivot.matrix);
       visible[count++] = d;
     }
     visible.length = drops.count = count;
     drops.visible = count > 0;
-    drops.instanceMatrix.needsUpdate = true;
+    if (count) drops.instanceMatrix.needsUpdate = true;
+    if (field.update(dt, z)) {
+      uniforms.waveStart.value = field.start;
+      waves.needsUpdate = true;
+    }
   }
-  return { splash, update, waves, drops };
+  return { splash, update, waves, spray };
 }
 
 // Height gradients deflect both rays. Snell's law sets the optical path

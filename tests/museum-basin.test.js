@@ -9,7 +9,7 @@ async function visitor(side, z, x = 0) {
   const splashes = [];
   const slots = [-3.5,-10.5].map(z => ({ side, span: 1, pic: { position: { z } } }));
   const basin = createBasin({ origin: 0, spacing: 7, chunks: [{ group: { position: { z: 0 } }, slots }],
-    enabled: () => true, splash: (...args) => splashes.push(args) });
+    enabled: () => true, splash: impact => splashes.push(impact) });
   const player = createMuseumPlayer({ halfWidth: 5.9, basin });
   player.reset({ x, z });
   return { splashes, player, move(input, frames) {
@@ -48,7 +48,7 @@ test('jumping produces just one splash at contact, none during flight', async ()
   assert.equal(app.splashes.length, 0);
   app.move({}, 15);
   assert.equal(app.splashes.length, 1);
-  assert.ok(app.splashes[0][2] > 1.5);
+  assert.ok(app.splashes[0].power > 1.5);
   assert.ok(Math.abs(app.player.state.position.y - 1.495) < 0.001);
 });
 
@@ -83,4 +83,47 @@ test('picture lights cover the upper corners of both tall and wide works', async
       assert.ok(angle >= required);
     }
   }
+});
+
+test('moving feet throw the spray along world velocity, including reverse and diagonal motion', async () => {
+  const { sprayVelocity } = await ready;
+  for (const [right, forward] of [[0,1], [0,-1], [1,0], [-1,0], [1,1]]) {
+    const app = await visitor(1, -3.5, 4.65);
+    app.move({ moveRight: right, moveForward: forward }, 21);
+    const hit = app.splashes.find(event => !event.wake);
+    assert.ok(hit, 'a moving foot should touch down');
+    assert.ok(app.splashes.some(event => event.wake), 'travel between contacts creates a wake');
+    let x = 0, z = 0;
+    for (let i = -20; i <= 20; i++) {
+      const v = sprayVelocity(hit, i * 0.11, 1.2, 1);
+      x += v.vx;
+      z += v.vz;
+    }
+    const alignment = (x * right - z * forward) / (Math.hypot(x,z) * Math.hypot(right,forward));
+    assert.ok(alignment > 0.95);
+  }
+});
+
+test('a vertical landing has no net horizontal bias, and faster strides throw water farther', async () => {
+  const { sprayVelocity } = await ready;
+  const hit = { vx: 0, vz: 0, entrySpeed: 4.4, power: 1.8 };
+  const a = sprayVelocity(hit, 0.67, 1, 1);
+  const b = sprayVelocity(hit, 0.67 + Math.PI, 1, 1);
+  assert.ok(Math.hypot(a.vx + b.vx, a.vz + b.vz) < 1e-8);
+  const run = sprayVelocity({vx: 0, vz: 2.6, power: 1.1}, 0, 1, 1);
+  const walk = sprayVelocity({vx: 0, vz: 1.1, power: 0.65}, 0, 1, 1);
+  assert.ok(run.vz * run.vy > walk.vz * walk.vy);
+});
+
+test('the two basins mirror their bow wave when walking away from the stone', async () => {
+  const { createRipples, WATER_EDGE, GRID, SCALE } = await ready;
+  const field = createRipples(0,7);
+  for (const side of [1,-1]) field.disturb(side * (WATER_EDGE + 1),0,1,side * 2.6,0);
+  field.update(1/60,0);
+  function elevation(side, delta) {
+    const offset = (side > 0 ? GRID : 0) + SCALE + delta;
+    return field.pixels[4 * (offset - field.start * SCALE * 2 * GRID) + 2];
+  }
+  assert.equal(elevation(1,4),elevation(-1,4));
+  assert.ok(elevation(1,4) > elevation(1,-4));
 });

@@ -1,9 +1,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { RIB_LIGHT_CHANNEL } from './museum-lighting-layout.js?v=lighting-20260922-r6';
 import { PLAQUE_WIDTH, PLAQUE_HEIGHT, plaquePlacement } from './museum-plaque-layout.js?v=guestbook-20260922-r2';
 
-import { screenRadius, ROOM_RADIUS } from './museum-basin.js?v=water-20261216';
+import { screenRadius, ROOM_RADIUS } from './museum-basin.js?v=splash-20261216';
 
 const turn = 2 * Math.PI;
 
@@ -40,6 +39,7 @@ function workshop(distant = false) {
     }
     geometry.computeVertexNormals();
     add(material, geometry);
+    return geometry;
   }
 
   function wire(material, points, radius, closed = false) {
@@ -76,11 +76,27 @@ export function buildDisplay(m, halfWidth) {
     return 3.16 - 0.62 * Math.pow(Math.abs(t) / 2.85, 5);
   }
   function wrap(material, start, end) {
-    skin(material, 64, 1, (u, v) => {
+    const strip = skin(material, 64, 1, (u, v) => {
       const t = 5.7 * (u - 0.5);
       const [y0, d0] = start(leafTop(t)), [y1, d1] = end(leafTop(t));
       return leaf(t, THREE.MathUtils.lerp(y0, y1, v), THREE.MathUtils.lerp(d0, d1, v));
     });
+    // An X+Z projection reverses direction on the left return. Accumulate
+    // signed distance from the centre along each row of the curved panel.
+    const { position, uv } = strip.attributes;
+    const cols = strip.parameters.widthSegments + 1;
+    for (let row = 0; row < position.count; row += cols) {
+      const centre = row + (cols - 1) / 2;
+      uv.setX(centre, 0);
+      for (const direction of [-1, 1]) {
+        let length = 0;
+        for (let i = centre + direction; i >= row && i < row + cols; i += direction) {
+          length += Math.hypot(position.getX(i) - position.getX(i - direction),
+            position.getZ(i) - position.getZ(i - direction));
+          uv.setX(i, direction * length);
+        }
+      }
+    }
   }
   wrap(m.plaster, () => [0.22, 0], top => [top, 0]);
   wrap(m.gold, top => [top, 0], top => [top + 0.028, 0.006]);
@@ -171,8 +187,7 @@ export function buildRotunda({ materials: m, halfWidth, ceilingY, chunkLength },
     add(m.gold, new THREE.BoxGeometry(0.066, 0.014, chunkLength)
       .translate(side * halfWidth, 0.004, -half));
     for (const z of [0, -half]) {
-      // Slender tapering columns open out like a fan. The ribs fork above
-      // eye level and grow back into the rim of the oval rather than crossing it.
+      // A single tapered shaft joins the soffit.
       const x = side * (halfWidth - 0.095);
       add(m.shadow, new THREE.CylinderGeometry(0.17, 0.211, 0.22, 32).translate(x, 0.11, z));
       add(m.gold, new THREE.CylinderGeometry(0.176, 0.18, 0.035, 32).translate(x, 0.235, z));
@@ -186,28 +201,6 @@ export function buildRotunda({ materials: m, halfWidth, ceilingY, chunkLength },
         return [x + side * sweep * v ** 4 + neck * Math.cos(turn * u),
           0.24 + rise * v, z + neck * Math.sin(turn * u)];
       });
-      const channel = RIB_LIGHT_CHANNEL;
-      function spine(inset) {
-        return Array.from({ length: 25 }, (_, i) => {
-          const v = i / 24;
-          const face = x + side * (sweep * v ** 4 - columnRadius(v));
-          return [face - side * inset, 0.24 + v * rise, z];
-        });
-      }
-      wire(m.gold, spine(0), channel.housingThickness);
-      wire(m.lamp, spine(channel.emitterInset - channel.housingInset), channel.emitterThickness);
-      for (let i = -8; i <= 8; i += distant ? 2 : 1) {
-        const spread = i / 8;
-        skin(i % 4 === 0 ? m.gold : m.shell, 8, 18, (u, v) => {
-          const bend = v * v;
-          const fan = (0.04 + 2.14 * bend) * spread;
-          const reach = (z === 0 ? 0.71 : 2.38) * (1 - spread * spread * 0.25);
-          const radius = (0.018 + 0.049 * bend) * (distant ? 1.65 : 1);
-          const y = 0.52 + (z === 0 ? 4.29 : 5.08) * v - 0.25 * bend * spread ** 2;
-          return [x + side * (0.06 + reach * bend + radius * Math.cos(u * turn)),
-            y, z + fan + radius * Math.sin(u * turn)];
-        });
-      }
     }
   }
 

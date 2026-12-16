@@ -14,28 +14,6 @@ const IMPACTS = {
 
 // A small bank of seeded variants is generated once and shared by all sources.
 export function createMuseumSoundSamples(kind, sampleRate, variation = 0) {
-  if (kind === 'splash') {
-    // Short wash followed by overlapping, rising bubble resonances.
-    const data = new Float32Array(Math.ceil(sampleRate * 0.58));
-    let low = 0, mid = 0, seed = 137 + variation;
-    const random = () => ((seed = Math.imul(seed, 1664525) + 1013904223 >>> 0) / 4294967296);
-    for (let i = 0; i < data.length; i++) {
-      const t = i / sampleRate;
-      low += (random() * 2 - 1 - low) * 0.37;
-      mid += (low - mid) * 0.08;
-      data[i] = (low - mid) * Math.min(1, 95 * t) * Math.exp(-10 * t);
-    }
-    for (let j = 0; j < 60; j++) {
-      const start = Math.floor(random() ** 2 * 0.33 * sampleRate);
-      const f = 240 + random() ** 2 * 2900;
-      for (let i = 0; i < sampleRate * 0.12; i++) {
-        const t = i / sampleRate;
-        data[start + i] += 0.105 * Math.sin(TAU * f * t * (1 + 3 * t)) *
-          Math.min(1, t * 600) * Math.exp(-57 * t - start * 6 / sampleRate);
-      }
-    }
-    return data;
-  }
   const swing = kind === 'light' || kind === 'heavy';
   const material = IMPACTS[kind];
   if (!swing && !material) throw new Error(`Unknown museum sound: ${kind}`);
@@ -173,9 +151,6 @@ export function createMuseumSounds({ context, output, listenerPosition }) {
       enabled = Boolean(value) && !disposed;
       breakSound.setEnabled(enabled);
       if (!enabled) stopAll();
-    },
-    splash(x, z, power) {
-      return play('splash', Math.min(0.8, 0.5 * power), { x, y: 0, z });
     },
     swing(kind) {
       if (kind !== 'light' && kind !== 'heavy') return false;
