@@ -145,7 +145,7 @@ html.motion-ok :is(.digest-log, .digest-gallery, .digest-msg)[data-reveal] { tra
   border-bottom:1px solid var(--line); text-align:left;
   transition:background var(--t-fast), padding-left var(--t-base) var(--ease-out);
 }
-button.trail-row:hover, button.trail-row:focus-visible { background:var(--feedback); padding-left:0.6875rem; }
+a.trail-row:hover, a.trail-row:focus-visible { background:var(--feedback); padding-left:0.6875rem; }
 .trail-row .date-log { font-size:0.65625rem; }
 .trail-text {
   min-width:0; padding-right:1.5rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;

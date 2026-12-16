@@ -5,7 +5,8 @@ import { loadGallery, loadLogDates, loadLogText } from '../data/loaders.js';
 import { firstLine, formatDot, weekdayIndex } from '../lib/patchlog-index.js';
 import { state } from '../core/state.js';
 import { t } from '../core/i18n.js';
-import { go } from '../core/router.js';
+import { sectionUrl } from '../core/router.js';
+import { openReader } from '../components/reader.js';
 import { escapeHtml, icon, motionAllowed, REDUCED_MOTION } from '../core/dom.js';
 import { isMuseumCapable } from '../core/capabilities.js';
 import { wireMessageForm } from '../components/message-form.js';
@@ -85,8 +86,10 @@ export function renderHome(stage, epoch) {
             <header class="block-head">
               <div class="block-title-group">
                 <h2 id="home-log-heading" data-h="logTitle"></h2>
-                <span class="block-meta" id="home-log-count"></span>
               </div>
+              <a class="text-link block-link" href="/patchlog" data-nav="patchlog">
+                <span id="home-log-count" data-h="allLogs"></span>${icon('arrow-right', '', 'arrow-up-right')}
+              </a>
             </header>
             <div class="log-body" id="home-log-body" aria-busy="true">
               <div class="log-feature">
@@ -212,12 +215,10 @@ export function renderHome(stage, epoch) {
     body.setAttribute('aria-busy', 'false');
 
     if (logState.status === 'error') {
-      countEl.textContent = '';
       body.innerHTML = `<p class="placeholder-text" role="status">${escapeHtml(t('日志暂时无法加载，请稍后再试。', 'Entries could not be loaded. Please try again later.', '일지를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.'))}</p>`;
       return;
     }
     if (!logState.dates.length) {
-      countEl.textContent = '';
       body.innerHTML = `<p class="placeholder-text">${escapeHtml(t('暂无日志', 'No entries yet', '아직 일지가 없습니다'))}</p>`;
       return;
     }
@@ -227,7 +228,7 @@ export function renderHome(stage, epoch) {
     const recent = logState.dates.slice(1, 1 + RECENT_ROWS);
     const latestText = logState.texts.get(latest);
 
-    countEl.textContent = t(`共 ${total} 篇`, `${total} entries`, `총 ${total}편`);
+    countEl.textContent = t(`全部 ${total} 篇`, `View all (${total})`, `전체 ${total}편`);
 
     body.innerHTML = `
       <article class="log-feature">
@@ -238,27 +239,29 @@ export function renderHome(stage, epoch) {
         ${latestText == null
           ? `<p class="placeholder-text log-excerpt">${escapeHtml(t('暂时无法读取摘要，可打开全文重试。', 'Preview unavailable. Open the entry to try again.', '미리보기를 불러오지 못했습니다. 전문을 열어 다시 시도해 주세요.'))}</p>`
           : `<p class="log-excerpt">${escapeHtml(latestText)}</p>`}
-        <button class="text-link log-read" type="button" data-open-log="${latest}">
+        <a class="text-link log-read" href="${sectionUrl('patchlog', '', latest)}" data-open-log="${latest}">
           <span>${escapeHtml(t('读全文', 'Read full entry', '전문 읽기'))}</span>${icon('chevron-right', '', 'arrow-right')}
-        </button>
+        </a>
       </article>
       ${recent.length ? `
       <ol class="log-trail">
         ${recent.map(date => {
           const snippet = truncateTrail(firstLine(logState.texts.get(date)));
           return `<li>
-            <button class="trail-row" type="button" data-open-log="${date}">
+            <a class="trail-row" href="${sectionUrl('patchlog', '', date)}" data-open-log="${date}">
               <time class="date-log" datetime="${date}">${formatDot(date)}</time>
               <span class="trail-text">${escapeHtml(snippet || weekdayLabel(date))}</span>
               ${icon('chevron-right', '', 'arrow-right')}
-            </button>
+            </a>
           </li>`;
         }).join('')}
       </ol>` : ''}`;
 
     body.querySelectorAll('[data-open-log]').forEach(btn => {
-      btn.addEventListener('click', () => {
-        go('patchlog', { data: { entry: btn.dataset.openLog } });
+      btn.addEventListener('click', event => {
+        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
+        event.preventDefault();
+        openReader(btn.dataset.openLog, { allDates: logState.dates });
       });
     });
   }
@@ -313,6 +316,7 @@ export function renderHome(stage, epoch) {
       status: t('Eytle 的个人网站', 'Eytle’s personal website', 'Eytle의 개인 웹사이트'),
       desc: t('上传一些灵感。', 'My projects, tools, logs and pictures.', '제 프로젝트, 도구, 일지와 이미지를 모아 둔 곳입니다.'),
       explore: t('查看内容', 'View content', '내용 보기'),
+      allLogs: t('全部日志', 'All entries', '전체 로그'),
       logTitle: t('斑驳日志', 'Patch Log', '패치 로그'),
       exhibitTitle: t('图画展览会', 'Pictures At An Exhibition', '전람회의 그림'),
       viewExhibit: t('查看全部展览', 'View exhibition', '전체 전시 보기'),
@@ -349,6 +353,10 @@ export function renderHome(stage, epoch) {
     if (epoch !== state.renderEpoch) return;
     logState = { status: 'ready', dates, texts };
     renderLogSection();
+    const origin = history.state?.logReturn;
+    if (targetDates.includes(origin) && document.activeElement === document.body) {
+      stage.querySelector(`[data-open-log="${origin}"]`)?.focus({ preventScroll: true });
+    }
   })();
 
   (async () => {
