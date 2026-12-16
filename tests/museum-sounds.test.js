@@ -32,10 +32,10 @@ function contextHarness() {
 const impact = (values = {}) => ({ kind: 'artwork', speed: 4, mass: 3, position: { x: 1, y: .006, z: -2 }, ...values });
 const create = (module, h) => module.createMuseumSounds({ ...h, listenerPosition: { x: 0, y: 1.65, z: 0 } });
 
-test('seven original sounds have finite, bounded waveforms, audible energy and silent endpoints', async () => {
+test('all synthesized impacts and swings have finite, bounded waveforms, audible energy and silent endpoints', async () => {
   const { createMuseumSoundSamples } = await ready;
   const fingerprints = new Set();
-  for (const rate of [22050, 44100, 48000]) for (const kind of ['light', 'heavy', 'artwork', 'lamp', 'plaque', 'title', 'stand']) {
+  for (const rate of [22050, 44100, 48000]) for (const kind of ['light', 'heavy', 'artwork', 'lamp', 'plaque', 'title', 'stand', 'plinth', 'speaker']) {
     for (let v = 0; v < 3; v++) {
       const data = createMuseumSoundSamples(kind, rate, v);
       assert.equal(data[0], 0); assert.equal(data.at(-1), 0);
@@ -46,7 +46,7 @@ test('seven original sounds have finite, bounded waveforms, audible energy and s
       fingerprints.add([...data.slice(10, 20)].join(','));
     }
   }
-  assert.equal(fingerprints.size, 63);
+  assert.equal(fingerprints.size, 81);
 });
 
 test('effects are lazy, obey pause/suspension, and never replay an interrupted source', async () => {

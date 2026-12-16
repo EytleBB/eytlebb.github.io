@@ -47,7 +47,7 @@ function displayContact(hit, slot, centre) {
   hit.slide(distance ? dx / distance : -side, distance ? dz / distance : 0, margin - distance);
 }
 
-export function createBasin({ origin, spacing, chunks, enabled, splash, bodies = [] }) {
+export function createBasin({ origin, spacing, chunks, enabled, splash, bodies = [], speakers = [] }) {
   const contacts = new VisitorContacts();
   const jump = { height: 0, approach: Infinity, wallSide: 0, wallX: 3.12, clearance: displayTop(0) + 0.03 };
 
@@ -93,6 +93,13 @@ export function createBasin({ origin, spacing, chunks, enabled, splash, bodies =
     if (Math.abs(p.x) > outside) {
       p.x = side * outside;
       if (v.x * side > 0) v.x = 0;
+    }
+    for (const rig of speakers) {
+      const { x, z } = rig.group.position;
+      if (!rig.group.visible || Math.abs(p.z - z) > 1) continue;
+      for (const box of rig.boxes) {
+        if (box.root.visible) contacts.box(x, box.y, z, box.hx, box.hy, box.hz, 'speaker');
+      }
     }
     if (Math.abs(p.x) > 1.1 && Math.abs(p.x) < 4.16) {
       for (const chunk of chunks) {

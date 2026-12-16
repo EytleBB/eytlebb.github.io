@@ -1,13 +1,13 @@
 import * as CANNON from './vendor/cannon-es-0.20.0/cannon-es.js';
 import { STAND_PARTS } from './museum-plaque-layout.js?v=landings-20261216';
-import { displayTop } from './museum-basin.js?v=landings-20261216';
+import { displayTop, WATER_DEPTH, WATER_EDGE } from './museum-basin.js?v=speaker-20261216';
 
 export const MAX_DEBRIS = 64;
 const STEP = 1 / 120;
 const MAX_DISTANCE = 88;
 
 // Only detached props become dynamic bodies. Sleeping props still occupy a slot.
-export function createMuseumPhysics({ halfWidth = 3, floorY = .006, ceilingY = 6.7, onFloorImpact, displays } = {}) {
+export function createMuseumPhysics({ halfWidth = 3, floorY = .006, ceilingY = 6.7, onFloorImpact, displays, speakers = [] } = {}) {
   let world = null, rear = null, front = null, floor = null, accumulator = 0;
   const bodyEntities = new Map();
   const entities = [];
@@ -35,7 +35,23 @@ export function createMuseumPhysics({ halfWidth = 3, floorY = .006, ceilingY = 6
     world.defaultContactMaterial.restitution = .12;
     world.defaultContactMaterial.contactEquationStiffness = 1e7;
     world.defaultContactMaterial.contactEquationRelaxation = 4;
-    floor = plane([0, floorY, 0], [-Math.PI / 2, 0, 0]);
+    const pool = halfWidth > WATER_EDGE + .48;
+    floor = plane([0, floorY - (pool ? WATER_DEPTH : 0), 0], [-Math.PI / 2, 0, 0]);
+    if (pool) {
+      // Local Z on the rotated floor is vertical. Stones sink to the bed;
+      // the dry aisle and its two sloping shoulders rise above that plane.
+      const length = MAX_DISTANCE * 2;
+      floor.addShape(new CANNON.Box(new CANNON.Vec3(WATER_EDGE, length, WATER_DEPTH / 2)),
+        new CANNON.Vec3(0, 0, WATER_DEPTH / 2));
+      for (const side of [-1, 1]) {
+        const q = new CANNON.Quaternion();
+        q.setFromEuler(0, side * Math.atan2(WATER_DEPTH, .48), 0);
+        const offset = q.vmult(new CANNON.Vec3(0, 0, -.06));
+        offset.x += side * (WATER_EDGE + .24);
+        offset.z += WATER_DEPTH / 2;
+        floor.addShape(new CANNON.Box(new CANNON.Vec3(Math.hypot(.48, WATER_DEPTH) / 2, length, .06)), offset, q);
+      }
+    }
     plane([-halfWidth, 0, 0], [0, Math.PI / 2, 0]);
     plane([halfWidth, 0, 0], [0, -Math.PI / 2, 0]);
     plane([0, ceilingY, 0], [Math.PI / 2, 0, 0]);
@@ -135,6 +151,26 @@ export function createMuseumPhysics({ halfWidth = 3, floorY = .006, ceilingY = 6
     }
   }
 
+  function syncSpeakers() {
+    for (const rig of speakers) {
+      const { x, z } = rig.group.position;
+      const mask = (rig.base.visible ? 1 : 0) | (rig.speaker.visible ? 2 : 0);
+      const old = walls.get(rig);
+      if (old && old.centre === z && old.mask === mask) continue;
+      if (old) {
+        world.removeBody(old.body);
+        walls.delete(rig);
+      }
+      if (!mask) continue;
+      const body = new CANNON.Body({ mass: 0, position: new CANNON.Vec3(x, 0, z) });
+      for (const b of rig.boxes) {
+        if (b.root.visible) body.addShape(new CANNON.Box(new CANNON.Vec3(b.hx, b.hy, b.hz)), new CANNON.Vec3(0, b.y, 0));
+      }
+      world.addBody(body);
+      walls.set(rig, { body, centre: z, mask });
+    }
+  }
+
   function remove(entity) {
     const index = entities.indexOf(entity);
     if (index < 0) return;
@@ -193,6 +229,21 @@ export function createMuseumPhysics({ halfWidth = 3, floorY = .006, ceilingY = 6
       body.velocity.x = -detachSide * (heavy ? 0.8 : 0.58);
       body.velocity.y = Math.max(body.velocity.y, 1);
     }
+    // Separate the layers along the plinth so friction cannot lock them
+    // back into a stack. The heavier submerged foot moves the least.
+    if (detachSide && entity.kind === 'speaker') {
+      const lower = body.shapes[0].halfExtents.y < .1;
+      body.velocity.y = (lower ? 1.9 : 2.25) * (heavy ? 1 : .75);
+      body.velocity.z += (lower ? -1.25 : .42) * detachSide;
+      body.angularVelocity.scale(.16, body.angularVelocity);
+    }
+    if (detachSide && entity.kind === 'plinth') {
+      const cap = body.shapes[0].halfExtents.y < .08;
+      body.angularVelocity.scale(.035, body.angularVelocity);
+      body.velocity.x = -detachSide * (cap ? 1.65 : .55) * (heavy ? 1.25 : 1);
+      body.velocity.z += detachSide * (cap ? 2.5 : -.8);
+      body.velocity.y = cap ? 1.2 : .20;
+    }
     // Bound energy under repeated hits, especially very thin name plates.
     const angularSpeed = body.angularVelocity.length();
     if (angularSpeed > 9) body.angularVelocity.scale(9 / angularSpeed, body.angularVelocity);
@@ -220,6 +271,7 @@ export function createMuseumPhysics({ halfWidth = 3, floorY = .006, ceilingY = 6
       if (entity.impactSpeed < .7 || world.time - entity.lastImpactAt < .12) continue;
       entity.lastImpactAt = world.time;
       onFloorImpact({ kind: entity.kind, mass: entity.body.mass, speed: entity.impactSpeed,
+        vx: entity.impactVelocity.x, vz: entity.impactVelocity.z,
         position: { x: entity.impactPoint.x, y: entity.impactPoint.y, z: entity.impactPoint.z } });
     }
   }
@@ -232,6 +284,11 @@ export function createMuseumPhysics({ halfWidth = 3, floorY = .006, ceilingY = 6
     if (!world || !entities.length || !Number.isFinite(dt) || dt <= 0) { accumulator = 0; return; }
     if (entities.every(entity => entity.body.sleepState === CANNON.Body.SLEEPING)) { accumulator = 0; return; }
     if (displays) syncDisplays();
+    syncSpeakers();
+    if (Math.abs(playerZ - floor.position.z) > MAX_DISTANCE / 2) {
+      floor.position.z = playerZ;
+      floor.aabbNeedsUpdate = true;
+    }
     accumulator += Math.min(dt, .1);
     while (accumulator + 1e-10 >= STEP) {
       if (onFloorImpact) for (const entity of entities) {

@@ -6,6 +6,8 @@ const IMPACT_DISTANCE = 30;
 const TAU = Math.PI * 2;
 const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
 const IMPACTS = {
+  speaker: { duration: .26, modes: [115, 274, 491, 984], decay: .055, ring: .29, noise: .91 },
+  plinth: { duration: .3, modes: [78, 162, 338, 572], decay: .06, ring: .24, noise: .85 },
   artwork: { duration: .38, modes: [96, 183, 347, 610], decay: .065, ring: .34, noise: .9 },
   lamp: { duration: .58, modes: [238, 563, 1091, 1867], decay: .14, ring: .54, noise: .55 },
   plaque: { duration: .43, modes: [514, 947, 1719, 2861], decay: .1, ring: .52, noise: .45 },

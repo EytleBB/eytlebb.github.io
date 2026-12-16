@@ -1,11 +1,12 @@
 import * as THREE from 'three';
-import { createMuseumPhysics } from './museum-physics.js?v=landings-20261216';
+import { createMuseumPhysics } from './museum-physics.js?v=speaker-20261216';
 
 const LAMP_PARTS = ['base', 'armA', 'armB', 'knuckle', 'head', 'rim', 'lens', 'glow'];
 
 export function createMuseumDestruction({ scene, camera, reach = 3.5, halfWidth = 3, onAdd, onRemove, onFloorImpact, onBreak }) {
   const displays = [];
-  const physics = createMuseumPhysics({ halfWidth, onFloorImpact, displays });
+  const speakers = [];
+  const physics = createMuseumPhysics({ halfWidth, onFloorImpact, displays, speakers });
   const records = [];
   const debris = new Map();
   const raycaster = new THREE.Raycaster();
@@ -34,7 +35,15 @@ export function createMuseumDestruction({ scene, camera, reach = 3.5, halfWidth 
     }
   }
 
+  function registerSpeaker(rig, onDamage) {
+    speakers.push(rig);
+    for (const root of [rig.speaker, rig.base]) {
+      records.push({ rig, roots: [root], onDamage });
+    }
+  }
+
   function available(record) {
+    if (record.rig) return record.rig.group.visible && record.roots[0].visible;
     return !record.broken && record.slot.parent.visible &&
       (record.fixture ? record.fixture.group.visible : record.roots.some(root => root.visible));
   }
@@ -58,15 +67,15 @@ export function createMuseumDestruction({ scene, camera, reach = 3.5, halfWidth 
     for (const sourceRoot of sources) {
       sourceRoot.updateWorldMatrix(true, true);
       sourceRoot.traverse(source => {
-        if (!source.isMesh || !source.visible) return;
+        if (!source.isMesh || (!source.visible && !source.userData.fractureInterior)) return;
         const materials = (Array.isArray(source.material) ? source.material : [source.material])
           .map(material => materialCopy(material, record.kind));
         materials.forEach(material => ownedMaterials.add(material));
         const copy = new THREE.Mesh(source.geometry, Array.isArray(source.material) ? materials : materials[0]);
         matrix.multiplyMatrices(inverse, source.matrixWorld);
         matrix.decompose(copy.position, copy.quaternion, copy.scale);
-        copy.userData.museumSurface = source === record.slot.pic ? 'artwork'
-          : source === record.slot.plaque ? 'plaque' : record.kind === 'title' ? 'name' : null;
+        copy.userData.museumSurface = source === record.slot?.pic ? 'artwork'
+          : source === record.slot?.plaque ? 'plaque' : record.kind === 'title' ? 'name' : null;
         copy.castShadow = true; copy.receiveShadow = true;
         // Lamp source layers are disabled by instancing; detached meshes render normally.
         copy.layers.set(0);
@@ -116,22 +125,29 @@ export function createMuseumDestruction({ scene, camera, reach = 3.5, halfWidth 
     scene.add(root);
     onAdd?.(root);
     root.updateMatrixWorld(true);
-    record.visible = record.roots.map(source => source.visible);
-    if (record.fixture) record.fixtureState = { visible: record.fixture.group.visible, lightActive: record.fixture.lightActive };
-    record.roots.forEach(source => { source.visible = false; });
-    if (record.carriesPlaque) record.slot.plaque.visible = false;
-    record.broken = true;
+    if (record.slot) {
+      record.visible = record.roots.map(source => source.visible);
+      if (record.fixture) record.fixtureState = { visible: record.fixture.group.visible, lightActive: record.fixture.lightActive };
+      record.roots.forEach(source => { source.visible = false; });
+      if (record.carriesPlaque) record.slot.plaque.visible = false;
+      record.broken = true;
+    }
     if (record.fixture) {
       record.fixture.broken = true;
       record.fixture.group.visible = false;
       record.fixture.lightActive = false;
     }
-    const mass = record.kind === 'artwork' ? Math.max(1.2, size.x * size.y * 2.8)
-      : record.kind === 'stand' ? 2.1 : record.kind === 'lamp' ? .9 : record.kind === 'plaque' ? .3 : .18;
+    const mass = record.mass ?? (record.kind === 'artwork' ? Math.max(1.2, size.x * size.y * 2.8)
+      : record.kind === 'stand' ? 2.1 : record.kind === 'lamp' ? .9 : record.kind === 'plaque' ? .3 : .18);
     const item = { root, record, imageIndex: record.kind === 'artwork' ? record.slot.imageIndex : null };
+    const half = size.clone().multiply(scale).multiplyScalar(.5);
+    // The stone's irregular fracture lines overlap in a bounding box.
+    // Keep the initial contact volumes just inside the two fractured faces.
+    if (record.kind === 'speaker') { half.x -= .027; half.y -= .024; }
+    if (record.kind === 'plinth') half.y -= .005;
     const entity = physics.add({
-      owner: record.slot, kind: record.kind, position: root.position, quaternion: root.quaternion, parts,
-      halfExtents: [Math.max(.014, size.x * scale.x / 2), Math.max(.014, size.y * scale.y / 2), Math.max(.014, size.z * scale.z / 2)], mass,
+      owner: record.slot ?? record.rig, kind: record.kind, position: root.position, quaternion: root.quaternion, parts,
+      halfExtents: half.toArray().map(value => Math.max(.014, value)), mass,
       onRemove() {
         onRemove?.(root);
         scene.remove(root);
@@ -172,11 +188,31 @@ export function createMuseumDestruction({ scene, camera, reach = 3.5, halfWidth 
     hits.sort((a, b) => a.distance - b.distance);
     const hit = hits.find(candidate => candidate.distance <= reach);
     if (!hit) return false;
-    const item = hit.item || detach(hit.record);
-    physics.hit(item.entity, {
-      direction: raycaster.ray.direction, point: hit.point, heavy: kind === 'heavy',
-      detachSide: hit.item ? 0 : hit.record.slot.side,
-    });
+    const impact = { direction: raycaster.ray.direction, point: hit.point, heavy: kind === 'heavy' };
+    if (hit.record?.rig) {
+      const { rig, roots, onDamage } = hit.record;
+      const dropSpeaker = rig.speaker.visible;
+      const dropBase = roots[0] === rig.base;
+      rig.speaker.visible = false;
+      if (dropBase) rig.base.visible = false;
+      onDamage();
+      // Move the pre-cut stone pieces independently. The audio node remains
+      // on the fixture, outside both of the detachable mesh hierarchies.
+      impact.detachSide = rig.side;
+      if (dropSpeaker) for (const part of rig.speaker.children) {
+        const mass = part.name === 'RockShell' ? 3.6 : 1.8;
+        const { entity } = detach({ rig, kind: 'speaker', roots: [part], mass });
+        physics.hit(entity, impact);
+      }
+      if (dropBase) for (const part of rig.base.children) {
+        const { entity } = detach({ rig, kind: 'plinth', roots: [part], mass: 4 });
+        physics.hit(entity, impact);
+      }
+    } else {
+      const item = hit.item || detach(hit.record);
+      impact.detachSide = hit.item ? 0 : hit.record.slot.side;
+      physics.hit(item.entity, impact);
+    }
     if (!hit.item) onBreak?.();
     return true;
   }
@@ -197,7 +233,7 @@ export function createMuseumDestruction({ scene, camera, reach = 3.5, halfWidth 
   }
 
   return {
-    registerSlot, resetSlot, strike,
+    registerSlot, registerSpeaker, speakers, resetSlot, strike,
     removeSlotDebris(slot) { physics.removeOwner(slot); },
     resetChunk(chunk) { chunk.slots.forEach(resetSlot); },
     protectTextures(indices) { for (const item of debris.values()) if (item.imageIndex !== null) indices.add(item.imageIndex); },
@@ -212,6 +248,6 @@ export function createMuseumDestruction({ scene, camera, reach = 3.5, halfWidth 
     forEachDebris(callback) { for (const item of debris.values()) callback(item.root); },
     get count() { return debris.size; },
     get bodies() { return physics.entities; },
-    dispose() { physics.dispose(); displays.length = records.length = 0; },
+    dispose() { physics.dispose(); displays.length = records.length = speakers.length = 0; },
   };
 }

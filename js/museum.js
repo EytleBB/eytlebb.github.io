@@ -7,7 +7,7 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
 import { createMuseumArchitecture } from './museum-architecture.js?v=landings-20261216';
-import { createBasin, pictureAim, screenRadius, ROOM_RADIUS } from './museum-basin.js?v=landings-20261216';
+import { createBasin, pictureAim, screenRadius, ROOM_RADIUS, WATER_EDGE } from './museum-basin.js?v=speaker-20261216';
 import { createMuseumPlayer } from './museum-player.js?v=landings-20261216';
 import { createMuseumTouchControls, museumFocusDistance } from './museum-touch.js?v=museum-release-20260927';
 import { createMuseumFullscreen } from './museum-fullscreen.js?v=museum-release-20260927';
@@ -19,8 +19,9 @@ import { createMuseumPlaques } from './museum-plaques.js?v=landings-20261216';
 import { PLAQUE_FOCUS_DISTANCE } from './museum-plaque-layout.js?v=landings-20261216';
 import { createMuseumGuestbook } from './museum-guestbook.js?v=museum-release-20260927';
 import { createMuseumKnifeController } from './museum-knife.js?v=museum-release-20260927';
-import { createMuseumSounds } from './museum-sounds.js?v=landings-20261216';
-import { createMuseumDestruction } from './museum-destruction.js?v=landings-20261216';
+import { loadSpeakerModel } from './museum-speaker.js?v=speaker-20261216';
+import { createMuseumSounds } from './museum-sounds.js?v=speaker-20261216';
+import { createMuseumDestruction } from './museum-destruction.js?v=speaker-20261216';
 import { createMuseumHorror } from './museum-horror.js?v=horror-intensity-20261003';
 import { createMuseumHorrorPresence } from './museum-horror-presence.js?v=horror-intensity-20261003';
 import { createMuseumHorrorPresenceAudio } from './museum-horror-presence-audio.js?v=horror-intensity-20261003';
@@ -397,7 +398,14 @@ const destruction = createMuseumDestruction({
   scene, camera, reach: ART_INTERACT_DISTANCE, halfWidth: ROOM_RADIUS - 0.4,
   onAdd(root) { bloomOcclusion?.addObject(root); museumHorror?.applyDebris(root); },
   onRemove(root) { bloomOcclusion?.removeObject(root); museumHorror?.releaseDebris(root); },
-  onFloorImpact: impact => museumSounds.floorImpact(impact),
+  onFloorImpact(impact) {
+    museumSounds.floorImpact(impact);
+    const { x, z } = impact.position;
+    if (!museumHorror?.active && Math.abs(x) > WATER_EDGE && impact.speed > 1) {
+      architecture.splash({ x, z, vx: impact.vx, vz: impact.vz, entrySpeed: impact.speed,
+        power: Math.min(.95, impact.speed * .12 * Math.sqrt(impact.mass)) });
+    }
+  },
   onBreak() { museumSounds.breakObject(); museumHorror?.recordBreak(); },
 });
 
@@ -629,14 +637,14 @@ const SPEAKER_ANCHOR_Z = REAR_WALL_OFFSET - CHUNK_LEN - ART_SPACING;
 const FIRST_SPEAKER_Z = SPEAKER_ANCHOR_Z
   - Math.round((SPEAKER_ANCHOR_Z - SPAWN_Z) / CHUNK_LEN) * CHUNK_LEN;
 const SPEAKER_POOL_SIZE = 4;
-const SPEAKER_Y = 3.12;
-// Fit the 0.33 m bracket to the screen at mounting height.
-const SPEAKER_WALL_X = screenRadius(0, ART_SPACING, SPEAKER_Y) - 0.32;
+// Directly below the old mounts, allowing for the bowed screen, its foot
+// light and the .35 m rear radius of the new plinth.
+const SPEAKER_WALL_X = screenRadius(0, ART_SPACING) - .55;
 const SPEAKER_REF_DISTANCE = 4;
 const SPEAKER_EDGE_GAIN = 0.18;
 const SPEAKER_ROLLOFF = 1 - SPEAKER_EDGE_GAIN;
 const SPEAKER_CROSSFADE_SECONDS = 0.12;
-const MUSEUM_MUSIC_VOLUME = 0.90;
+const MUSEUM_MUSIC_VOLUME = 0.90 * 1.2;
 const MUSEUM_MUSIC_URL = 'audio/museum.mp3';
 const ART_H = 1.64;           // artwork height (width derives from aspect)
 const ART_MAX_W = 2.64;       // clamp very wide images
@@ -672,7 +680,12 @@ let fixtureBatch = null;
 const pictureSpotPool = [];
 const chunks = [];
 const chunkRetargetQueue = [];
-const speakerRigs = [];
+const speakerRigs = destruction.speakers;
+const brokenSpeakers = new Map();
+let makeSpeakerModel;
+const speakerReady = loadSpeakerModel(architecture.materials.bronze)
+  .then(factory => { makeSpeakerModel = factory; })
+  .catch(error => console.warn('Museum speaker unavailable', error));
 let floorRig = null;
 let rearWall = null;
 let nextImageIndex = 0;
@@ -681,20 +694,6 @@ let lastStreamUpdate = 0;
 let lastTextureUpload = 0;
 
 /* ---- synchronized spatial music ---- */
-const speakerCabinetGeo = new THREE.BoxGeometry(0.32, 0.46, 0.16);
-const speakerGrilleGeo = new THREE.PlaneGeometry(0.255, 0.385);
-const speakerWooferGeo = new THREE.CircleGeometry(0.088, 24);
-const speakerTweeterGeo = new THREE.CircleGeometry(0.036, 20);
-const speakerCabinetMat = new THREE.MeshStandardMaterial({
-  color: 0x171b22, roughness: 0.72, metalness: 0.18,
-});
-const speakerGrilleMat = new THREE.MeshStandardMaterial({
-  color: 0x080a0d, roughness: 0.92, metalness: 0.08,
-});
-const speakerDriverMat = new THREE.MeshStandardMaterial({
-  color: 0x242a33, roughness: 0.66, metalness: 0.22,
-});
-
 const museumTrack = document.createElement('audio');
 museumTrack.crossOrigin = 'anonymous';
 museumTrack.preload = 'none';
@@ -780,12 +779,17 @@ function nearestSpeakerIndexForZ(z) {
 function setSpeakerRigIndex(rig, index) {
   const side = index % 2 === 0 ? 1 : -1;
   rig.index = index;
-  rig.group.position.set(side * SPEAKER_WALL_X, SPEAKER_Y, speakerZForIndex(index));
+  rig.side = side;
+  rig.speaker.visible = !brokenSpeakers.has(index);
+  rig.shade.visible = rig.base.visible = brokenSpeakers.get(index) !== 'base';
+  rig.group.position.set(side * SPEAKER_WALL_X, 0, speakerZForIndex(index));
   rig.group.rotation.y = -side * Math.PI / 2;
 }
 
-function rampSpeakerVolume(sound, volume) {
-  const gain = sound.gain.gain;
+function rampSpeakerVolume(rig, volume, seconds) {
+  if (rig.volume === volume) return;
+  rig.volume = volume;
+  const gain = rig.sound.gain.gain;
   const now = audioListener.context.currentTime;
   if (typeof gain.cancelAndHoldAtTime === 'function') {
     gain.cancelAndHoldAtTime(now);
@@ -794,58 +798,43 @@ function rampSpeakerVolume(sound, volume) {
     gain.cancelScheduledValues(now);
     gain.setValueAtTime(current, now);
   }
-  gain.linearRampToValueAtTime(volume, now + SPEAKER_CROSSFADE_SECONDS);
+  gain.linearRampToValueAtTime(volume, now + seconds);
 }
 
 function makeSpeakerRig() {
-  const group = new THREE.Group();
-
-  const cabinet = new THREE.Mesh(speakerCabinetGeo, speakerCabinetMat);
-  cabinet.castShadow = true;
-  group.add(cabinet);
-  const bracket = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.085, 0.26), mats.frame);
-  bracket.position.z = -0.20;
-  group.add(bracket);
-
-  const grille = new THREE.Mesh(speakerGrilleGeo, speakerGrilleMat);
-  grille.position.z = 0.081;
-  group.add(grille);
-
-  const woofer = new THREE.Mesh(speakerWooferGeo, speakerDriverMat);
-  woofer.position.set(0, -0.075, 0.083);
-  group.add(woofer);
-
-  const tweeter = new THREE.Mesh(speakerTweeterGeo, speakerDriverMat);
-  tweeter.position.set(0, 0.112, 0.083);
-  group.add(tweeter);
-
+  const rig = makeSpeakerModel();
   const sound = new THREE.PositionalAudio(audioListener);
   sound.panner.panningModel = 'HRTF';
   sound.setDistanceModel('linear');
   sound.setRefDistance(SPEAKER_REF_DISTANCE);
   sound.setMaxDistance(SPEAKER_COVERAGE_DISTANCE);
   sound.setRolloffFactor(SPEAKER_ROLLOFF);
-  sound.setVolume(0);
-  sound.position.z = 0.1;
-  group.add(sound);
-
-  scene.add(group);
-  return { group, sound, index: null, active: false };
+  sound.gain.gain.value = 0;
+  sound.position.copy(rig.driver);
+  rig.group.add(sound);
+  scene.add(rig.group);
+  Object.assign(rig, { sound, volume: 0, index: null });
+  destruction.registerSpeaker(rig, () => {
+    rig.shade.visible = rig.base.visible;
+    brokenSpeakers.set(rig.index, rig.base.visible ? 'speaker' : 'base');
+    // Cut only this outlet. Leave the shared track running in sync for the
+    // next room, including when the horror mix replaces its source node.
+    rampSpeakerVolume(rig, 0, .008);
+  });
 }
 
+const sourcePosition = new THREE.Vector3();
+let firstSpeakerIndex = null;
 function updateSpeakerPool() {
-  if (speakerRigs.length === 0) return;
-
+  if (!speakerRigs.length) return;
   const nearestIndex = nearestSpeakerIndexForZ(camera.position.z);
   const firstIndex = Math.max(0, nearestIndex - 1);
-  const desiredIndices = Array.from({ length: SPEAKER_POOL_SIZE }, (_, i) => firstIndex + i);
-  const desiredSet = new Set(desiredIndices);
-  const reusableRigs = speakerRigs.filter(rig => !desiredSet.has(rig.index));
-
-  for (const index of desiredIndices) {
-    if (speakerRigs.some(rig => rig.index === index)) continue;
-    const rig = reusableRigs.shift();
-    if (rig) setSpeakerRigIndex(rig, index);
+  if (firstSpeakerIndex !== firstIndex) {
+    firstSpeakerIndex = firstIndex;
+    for (let i = firstIndex; i < firstIndex + SPEAKER_POOL_SIZE; i++) {
+      const rig = speakerRigs[i % SPEAKER_POOL_SIZE];
+      if (rig.index !== i) setSpeakerRigIndex(rig, i);
+    }
   }
 
   // Coverage is measured along the hall. The panner adds natural 3D
@@ -853,16 +842,21 @@ function updateSpeakerPool() {
   const nearestDistance = Math.abs(camera.position.z - speakerZForIndex(nearestIndex));
   const activeIndex = nearestDistance <= SPEAKER_COVERAGE_DISTANCE ? nearestIndex : null;
   for (const rig of speakerRigs) {
-    const active = rig.index === activeIndex;
-    if (rig.active === active) continue;
-    rig.active = active;
-    rampSpeakerVolume(rig.sound, active ? MUSEUM_MUSIC_VOLUME : 0);
+    if (rig.index !== activeIndex || !rig.speaker.visible) {
+      rampSpeakerVolume(rig, 0, SPEAKER_CROSSFADE_SECONDS);
+      continue;
+    }
+    rig.sound.getWorldPosition(sourcePosition);
+    const distance = camera.position.distanceTo(sourcePosition);
+    const near = 1 - THREE.MathUtils.smoothstep(distance, .8, 7);
+    const volume = MUSEUM_MUSIC_VOLUME * (1 + near * .6);
+    rampSpeakerVolume(rig, volume, rig.volume ? .035 : SPEAKER_CROSSFADE_SECONDS);
   }
 }
 
 function buildSpeakerPool() {
-  if (speakerRigs.length > 0) return;
-  for (let i = 0; i < SPEAKER_POOL_SIZE; i++) speakerRigs.push(makeSpeakerRig());
+  if (speakerRigs.length || !makeSpeakerModel) return;
+  for (let i = 0; i < SPEAKER_POOL_SIZE; i++) makeSpeakerRig();
   updateSpeakerPool();
 }
 
@@ -1875,7 +1869,7 @@ let touchPlaying = false;
 const isLocked = () => TOUCH_MODE ? touchPlaying : document.pointerLockElement === canvas;
 const player = createMuseumPlayer({ eyeHeight: EYE_Y, halfWidth: 5.9,
   basin: createBasin({ origin: REAR_WALL_OFFSET, spacing: ART_SPACING, chunks,
-    bodies: destruction.bodies,
+    bodies: destruction.bodies, speakers: destruction.speakers,
     enabled: () => !museumHorror?.active,
     splash: architecture.splash,
   }), rearLimitZ: () => getRearWallZ() - 0.6,
@@ -2335,7 +2329,7 @@ async function boot() {
   const textureCount = Math.min(INITIAL_TEXTURE_COUNT, IMAGES.length);
   setProgress(0, textureCount);
   let done = 0;
-  await Promise.all([architecture.ready, preloadInitialTextures(() => setProgress(++done, textureCount))]);
+  await Promise.all([architecture.ready, speakerReady, preloadInitialTextures(() => setProgress(++done, textureCount))]);
   if (contextLost) return;
   prewarmMuseumTrack();
   enterProg.textContent = T('正在准备展馆…', 'Preparing exhibition…', '전시 준비 중…');
@@ -2347,7 +2341,7 @@ async function boot() {
       const value = Number(params.get(name) ?? fallback);
       return Number.isFinite(value) ? Math.max(min, Math.min(max, value)) : fallback;
     };
-    camera.position.z = readNumber('z', 0, -80, 0);
+    camera.position.z = readNumber('z', 0, -80, INITIAL_REAR_WALL_DISTANCE - .6);
     camera.position.x = readNumber('x', 0, -5.5, 5.5);
     pitch = readNumber('pitch', 0, -1.2, 1.2);
     yaw = readNumber('yaw', 0, -Math.PI, Math.PI);
