@@ -32,7 +32,10 @@ function eventTarget() {
   return {
     addEventListener(type, handler) {
       if (!handlers.has(type)) handlers.set(type, []);
-      handlers.get(type).push(handler);
+      if (!handlers.get(type).includes(handler)) handlers.get(type).push(handler);
+    },
+    removeEventListener(type, handler) {
+      if (handlers.has(type)) handlers.set(type, handlers.get(type).filter(h => h !== handler));
     },
     emit(type, event = {}) { for (const handler of handlers.get(type) || []) handler(event); },
   };
@@ -81,7 +84,8 @@ async function createControls(touch = false) {
     createBasin: (await import('../js/museum-basin.js')).createBasin,
     REAR_WALL_OFFSET: 52, ART_SPACING: 7, chunks: [], architecture: { updateWater() {} }, destruction: { bodies: [] },
     createMuseumPlayer, document, window, canvas, camera, museumKnife,
-    TOUCH_MODE: touch, touchControls: null,
+    TOUCH_MODE: touch, touchControls: null, movementKeyboard: null,
+    showCrouchKey(key) { context.crouchKey = key; },
     museumFullscreen: touch ? { enter() { context.fullscreenRequests++; }, toggle() {}, state: () => ({}) } : null,
     fullscreenRequests: 0,
     museumFocusDistance: (await import('../js/museum-touch.js')).museumFocusDistance,
@@ -179,6 +183,67 @@ test('real keyboard handlers preserve overlapping bindings and ignore unlocked i
   h.tick(60);
   assert.equal(h.api.keys.forward, false);
   near(h.api.player.state.speed, 0);
+});
+
+test('Ctrl+W crouch movement captures only W in fullscreen and releases it on pause', async () => {
+  const h = await createControls();
+  const calls = [];
+  h.context.movementKeyboard = {
+    async lock(codes) { calls.push([...codes]); },
+    unlock() { calls.push('unlock'); },
+  };
+  h.lock(false);
+  h.canvas.requestPointerLock = async () => { calls.push('pointer'); h.lock(true); };
+  h.context.museumFullscreen = { enter() {
+    calls.push('fullscreen');
+    h.document.fullscreenElement = {};
+    h.document.emit('fullscreenchange');
+  } };
+  await h.api.enterPlay();
+  await Promise.resolve();
+  assert.deepEqual(calls, ['pointer', 'fullscreen', ['KeyW']]);
+  assert.equal(h.context.crouchKey, 'Ctrl');
+  h.key('ControlLeft', true);
+  assert.equal(h.key('KeyW', true, false, { ctrlKey: true }).prevented, true);
+  h.tick(60);
+  assert.equal(h.api.player.state.crouched, true);
+  assert.ok(h.camera.position.z < 0);
+  h.api.pauseVisit();
+  assert.equal(calls.at(-1), 'unlock');
+  assert.equal(h.key('KeyW', true, false, { ctrlKey: true }).prevented, false);
+  h.lock(true);
+  assert.deepEqual(calls.at(-1), ['KeyW']);
+  h.document.fullscreenElement = null;
+  h.document.emit('fullscreenchange');
+  assert.equal(calls.at(-1), 'unlock');
+  assert.equal(h.context.crouchKey, 'C');
+});
+
+test('windowed crouching uses C and only holding Ctrl in live play guards an accidental close', async () => {
+  const h = await createControls();
+  const guarded = () => {
+    const event = { preventDefault() { this.prevented = true; } };
+    h.window.emit('beforeunload', event);
+    return Boolean(event.prevented);
+  };
+  h.context.movementKeyboard = { lock: async () => { throw Error('denied'); }, unlock() {} };
+  h.document.fullscreenElement = {};
+  h.document.emit('fullscreenchange');
+  await Promise.resolve();
+  assert.equal(h.context.crouchKey, 'C');
+  h.key('KeyC', true); h.key('KeyW', true); h.tick(60);
+  assert.ok(h.camera.position.z < 0);
+  assert.equal(h.api.player.state.crouched, true);
+  assert.equal(guarded(), false);
+  h.key('ControlRight', true); h.key('KeyC', false);
+  assert.equal(guarded(), true);
+  h.key('ControlLeft', true); h.key('ControlRight', false);
+  assert.equal(guarded(), true);
+  h.key('ControlLeft', false);
+  assert.equal(guarded(), false);
+  h.key('ControlLeft', true); h.window.emit('blur');
+  assert.equal(guarded(), false);
+  assert.equal(h.api.keys.crouch, false);
 });
 
 test('Q toggles the knife, 3 equips and 1 stows only during free roaming', async () => {

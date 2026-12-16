@@ -30,6 +30,8 @@ import { createMuseumHorrorAudio, MUSEUM_HORROR_PLAYBACK_RATE } from './museum-h
 
 const TOUCH_MODE = window.matchMedia('(pointer: coarse)').matches
   || new URLSearchParams(location.search).get('controls') === 'touch';
+const movementKeyboard = !TOUCH_MODE && document.fullscreenEnabled && navigator.keyboard?.lock
+  ? navigator.keyboard : null;
 document.body.classList.toggle('touch-mode', TOUCH_MODE);
 let touchControls = null;
 
@@ -123,17 +125,19 @@ function controlGuideMarkup() {
     <div class="guide-shortcuts">
       <div class="shortcut"><span class="wide-key esc-key">Esc</span><span>${pause}</span></div>
       <div class="shortcut"><span class="wide-key shift-key">Shift</span><span>${walk}</span></div>
-      <div class="shortcut"><span class="wide-key">Ctrl</span><span>${crouch}</span></div>
+      <div class="shortcut"><span class="wide-key crouch-key">C</span><span>${crouch}</span></div>
       <div class="shortcut"><span class="wide-key">Space</span><span>${jump}</span></div>
       <div class="shortcut"><span class="wide-key">E</span><span>${inspect}</span></div>
     </div>`;
 }
 const controlGuide = controlGuideMarkup();
 enterKeys.innerHTML = controlGuide;
-enterKeys.setAttribute('aria-label', T('操作说明：WASD 跑动，Shift 慢走，Ctrl 蹲下，空格跳跃，E 或左键查看和返回，右键放大，Esc 暂停',
-  'Controls: WASD run, Shift walk, Ctrl crouch, Space jump, E or left click inspect and return, hold right click zoom, Esc pause',
-  '조작 안내: WASD 달리기, Shift 걷기, Ctrl 앉기, Space 점프, E 또는 왼쪽 클릭 감상 및 돌아가기, 오른쪽 클릭 확대, Esc 일시정지'));
-if (TOUCH_MODE) enterKeys.setAttribute('aria-label', T('触屏操作说明', 'Touch control guide', '터치 조작 안내'));
+function showCrouchKey(key) {
+  for (const label of document.querySelectorAll('.crouch-key')) label.textContent = key;
+  enterKeys.setAttribute('aria-label', T(`操作说明：WASD 跑动，Shift 慢走，${key} 蹲下，空格跳跃，E 或左键查看和返回，右键放大，Esc 暂停`,
+    `Controls: WASD run, Shift walk, ${key} crouch, Space jump, E or left click inspect and return, hold right click zoom, Esc pause`,
+    `조작 안내: WASD 달리기, Shift 걷기, ${key} 앉기, Space 점프, E 또는 왼쪽 클릭 감상 및 돌아가기, 오른쪽 클릭 확대, Esc 일시정지`));
+}
 const galleryFallback = document.getElementById('gallery-fallback');
 galleryFallback.textContent = T('浏览图片', 'Browse pictures', '그림 둘러보기');
 enterBack.textContent = T('返回首页', 'Back to home', '홈으로');
@@ -141,6 +145,8 @@ exitBtn.title = T('返回首页', 'Back to home', '홈으로');
 titleEl.textContent = `${exhibitionName} — This is Eytle`;
 hudEl.className = 'control-guide';
 hudEl.innerHTML = controlGuide;
+if (TOUCH_MODE) enterKeys.setAttribute('aria-label', T('触屏操作说明', 'Touch control guide', '터치 조작 안내'));
+else showCrouchKey(movementKeyboard ? 'Ctrl' : 'C');
 exitBtn.addEventListener('click', () => { location.href = '/'; });
 enterBack.addEventListener('click', (e) => { e.stopPropagation(); location.href = '/'; });
 
@@ -153,8 +159,9 @@ function showFullscreenState(state) {
   fullscreenStatus.textContent = state.message;
   touchControls?.setFullscreen(state);
 }
-const museumFullscreen = TOUCH_MODE ? createMuseumFullscreen({ document, T, onChange: showFullscreenState }) : null;
-if (museumFullscreen) {
+const museumFullscreen = TOUCH_MODE || movementKeyboard
+  ? createMuseumFullscreen({ document, T, onChange: TOUCH_MODE ? showFullscreenState : undefined }) : null;
+if (TOUCH_MODE) {
   fullscreenButton.hidden = false;
   showFullscreenState(museumFullscreen.state());
   fullscreenButton.addEventListener('click', () => { void museumFullscreen.toggle(); });
@@ -1899,8 +1906,39 @@ const player = createMuseumPlayer({ eyeHeight: EYE_Y, halfWidth: 5.9,
 const heldCodes = new Set();
 const keys = { forward: false, back: false, left: false, right: false, walk: false, crouch: false, jump: false, jumpPressed: false };
 const movementCodes = new Set(['KeyW', 'KeyS', 'KeyA', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight',
-  'ShiftLeft', 'ShiftRight', 'ControlLeft', 'ControlRight', 'Space']);
+  'ShiftLeft', 'ShiftRight', 'ControlLeft', 'ControlRight', 'KeyC', 'Space']);
 let jumpQueued = false;
+
+// Chrome consumes Ctrl+W before keydown unless the page is fullscreen and
+// owns W. Leave Escape and every other browser shortcut outside this lock.
+let forwardLock = null;
+function syncForwardLock() {
+  if (!movementKeyboard) return;
+  if (!isLocked() || !document.fullscreenElement || document.hidden) {
+    if (forwardLock) movementKeyboard.unlock();
+    forwardLock = null;
+    if (isLocked()) showCrouchKey('C');
+    return;
+  }
+  if (forwardLock) return;
+  const request = forwardLock = movementKeyboard.lock(['KeyW']);
+  request.then(() => {
+    if (forwardLock === request) showCrouchKey('Ctrl');
+  }, () => {
+    if (forwardLock !== request) return;
+    forwardLock = null;
+    showCrouchKey('C');
+  });
+}
+document.addEventListener('fullscreenchange', syncForwardLock);
+
+// In a window the browser can only ask before leaving. Limit that prompt to
+// the time the visitor actually holds Control during movement.
+function confirmCrouchExit(event) {
+  if (!isLocked() || focusState || plaqueSession || !keys.crouch) return;
+  event.preventDefault();
+  event.returnValue = true;
+}
 
 function syncMuseumAudioState() {
   const audible = entered && (isLocked() || guestbook.isOpen()) && !document.hidden;
@@ -1918,6 +1956,7 @@ function syncHorrorPresenceState() {
 }
 
 function clearInput() {
+  window.removeEventListener('beforeunload', confirmCrouchExit);
   touchControls?.reset();
   museumKnife.clearAttackInput();
   knifePrimaryPress = false;
@@ -1959,7 +1998,12 @@ function onKey(e, down) {
   keys.left = heldCodes.has('KeyA') || heldCodes.has('ArrowLeft');
   keys.right = heldCodes.has('KeyD') || heldCodes.has('ArrowRight');
   keys.walk = heldCodes.has('ShiftLeft') || heldCodes.has('ShiftRight');
-  keys.crouch = heldCodes.has('ControlLeft') || heldCodes.has('ControlRight');
+  const ctrl = heldCodes.has('ControlLeft') || heldCodes.has('ControlRight');
+  keys.crouch = ctrl || heldCodes.has('KeyC');
+  if (e.code === 'ControlLeft' || e.code === 'ControlRight') {
+    if (ctrl) window.addEventListener('beforeunload', confirmCrouchExit);
+    else window.removeEventListener('beforeunload', confirmCrouchExit);
+  }
   keys.jump = heldCodes.has('Space');
   if (e.code === 'Space' && down && !e.repeat) jumpQueued = true;
 }
@@ -2180,6 +2224,7 @@ function syncTouchControls() {
 
 function updateVisitState() {
   const locked = isLocked();
+  syncForwardLock();
   clearInput();
   ignoreNextLook = true;
   enterEl.inert = locked || Boolean(plaqueSession && focusState?.phase === 'readingPlaque');
@@ -2310,13 +2355,15 @@ document.addEventListener('pointerlockerror', () => {
 });
 
 // Only the button enters: sliders, disclosure and keyboard settings never capture the pointer.
-function enterPlay() {
-  if (!preloaded) return;
+async function enterPlay() {
+  if (!preloaded || lockPending) return;
   const firstEntry = !entered;
   entered = true;
   startMuseumTrack();
-  if (firstEntry) void museumFullscreen?.enter();
-  lockPointer();
+  if (TOUCH_MODE && firstEntry) void museumFullscreen.enter();
+  // Leave click activation available for the non-raw pointer fallback.
+  await lockPointer();
+  if (!TOUCH_MODE && isLocked()) void museumFullscreen?.enter();
 }
 enterGo.addEventListener('click', enterPlay);
 
