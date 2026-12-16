@@ -2,8 +2,12 @@
 export const ROOM_RADIUS = 5.9;
 export const WATER_EDGE = 3.033;
 export const WATER_DEPTH = 0.155;
-export function screenRadius(z, spacing) {
-  return ROOM_RADIUS - 0.61 * Math.cos(Math.PI * z / spacing) ** 4;
+export const SCREEN_HEIGHT = 3.72;
+
+// The screen fans out from the curved pool to a straight head rail.
+export function screenRadius(z, spacing, height = 0) {
+  const bow = 0.61 * Math.cos(Math.PI * z / spacing) ** 4;
+  return ROOM_RADIUS - bow * Math.max(0, 1 - height / SCREEN_HEIGHT);
 }
 
 export function pictureAim(width, height, centre, maxHeight) {

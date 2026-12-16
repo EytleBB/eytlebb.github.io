@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { PLAQUE_WIDTH, PLAQUE_HEIGHT, plaquePlacement } from './museum-plaque-layout.js?v=guestbook-20260922-r2';
 
-import { screenRadius, ROOM_RADIUS } from './museum-basin.js?v=openhall-20261216';
+import { screenRadius, ROOM_RADIUS, SCREEN_HEIGHT } from './museum-basin.js?v=eaves-20261216';
 
 const turn = 2 * Math.PI;
 
@@ -35,7 +35,7 @@ function workshop(distant = false) {
     const positions = geometry.attributes.position;
     for (let j = 0; j <= along; j++) {
       for (let i = 0; i <= across; i++) {
-        positions.setXYZ(j * (across + 1) + i, ...sample(i / across, j / along));
+        positions.setXYZ(j * (across + 1) + i, ...sample(i / across, j / along, across));
       }
     }
     geometry.computeVertexNormals();
@@ -142,39 +142,50 @@ export function buildRotunda({ materials: m, halfWidth, ceilingY, chunkLength },
   band(m.shadow, 0.24, 0.32, 0.41, 0.35);
   band(m.warm, 0.32, 0.35, 0.35, 0.36);
   band(m.shell, 0.35, SOFFIT_OFFSET, 0.36, 0.47);
-  skin(m.soffit, 160, 12, (u, v) => {
+  const eaveY = 3.89;
+  const corner = Math.atan2(half * (DOME_X + SOFFIT_OFFSET), ROOM_RADIUS * (DOME_Z + SOFFIT_OFFSET)) / turn;
+  skin(m.soffit, 160, 12, (u, v, segments) => {
     const [x, y, z] = rim(u, SOFFIT_OFFSET, 0.47);
+    // Land the closest outer vertex on each corner so even the coarse mesh
+    // closes against the straight wall without cutting across the joint.
+    const quadrantU = Math.min(u % 0.5, 0.5 - u % 0.5);
+    if (v === 1 && Math.abs(quadrantU - corner) < 0.5 / segments) {
+      return [Math.sign(x) * ROOM_RADIUS, eaveY, z > -half ? 0 : -chunkLength];
+    }
     const dx = Math.abs(x) / ROOM_RADIUS, dz = Math.abs(z + half) / half;
     // Only the footprint reaches the rectangular seam. The curved ceiling
     // levels out on a sixth-order superellipse before reaching each corner.
     const scale = THREE.MathUtils.lerp(1, 1 / Math.max(dx, dz), v);
     const outer = Math.cbrt(Math.hypot(dx ** 3, dz ** 3));
     const t = Math.min(1, (scale - 1) / (scale * (1 - outer)));
-    return [x * scale, THREE.MathUtils.lerp(y, 3.89, Math.sin(t * Math.PI / 2)), (z + half) * scale - half];
+    return [x * scale, THREE.MathUtils.lerp(y, eaveY, Math.sin(t * Math.PI / 2)), (z + half) * scale - half];
   });
 
   for (const side of [-1, 1]) {
-    // The outer screen follows the edge of the shallow basin.
-    function screenX(z) {
-      return side * screenRadius(z, half);
-    }
+    // The backing and fins share the same lean. A narrow recessed fascia
+    // closes the gap below the soffit without crossing the ceiling grooves.
     skin(m.screen, 112, 1, (u, v) => {
-      const z = -chunkLength * u;
-      return [screenX(z), v * 5.3, z];
+      const z = -chunkLength * u, y = v * SCREEN_HEIGHT;
+      return [side * screenRadius(z, half, y), y, z];
     });
+    const headX = side * ROOM_RADIUS;
+    const fasciaDepth = 0.13;
+    add(m.shadow, new THREE.BoxGeometry(fasciaDepth, eaveY - SCREEN_HEIGHT, chunkLength)
+      .translate(headX - side * fasciaDepth / 2, (SCREEN_HEIGHT + eaveY) / 2, -half));
     for (let i = 0; i < 96; i += distant ? 3 : 1) {
       const z = -chunkLength * (i + 0.5) / 96;
-      const x = screenX(z) - side * 0.052;
-      const stave = new THREE.BoxGeometry(0.115, 3.79, 0.042);
-      add(i % 8 === 0 ? m.gold : m.wood, stave.rotateY(side * 0.3).translate(x, 1.895, z));
+      const baseX = side * screenRadius(z, half);
+      const lean = (headX - baseX) / SCREEN_HEIGHT;
+      const stave = new THREE.BoxGeometry(0.115, SCREEN_HEIGHT, 0.042)
+        .rotateY(side * 0.3).translate(baseX - side * 0.052, SCREEN_HEIGHT / 2, z)
+        .applyMatrix4(new THREE.Matrix4().makeShear(0, 0, lean, 0, 0, 0));
+      add(i % 8 === 0 ? m.gold : m.wood, stave);
     }
-    for (const y of [0.12, 3.72]) {
-      const points = Array.from({ length: 97 }, (_, i) => {
-        const z = -chunkLength * i / 96;
-        return [screenX(z) - side * 0.14, y, z];
-      });
-      wire(m.warm, points, 0.022);
-    }
+    wire(m.warm, [0, -half, -chunkLength].map(z => [headX - side * 0.14, SCREEN_HEIGHT, z]), 0.022);
+    wire(m.warm, Array.from({ length: 97 }, (_, i) => {
+      const z = -chunkLength * i / 96;
+      return [side * (screenRadius(z, half) - 0.14), 0.12, z];
+    }), 0.022);
 
     for (const z of [-half / 2, -half * 1.5]) {
       // The small writing lectern stands in the gap beyond the curved return.

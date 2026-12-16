@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 import { Reflector } from 'three/addons/objects/Reflector.js';
 import { LIGHTING_LAYOUT } from './museum-lighting-layout.js?v=lighting-20260922-r6';
-import { buildRotunda, buildDisplay, buildRelief, DOME_X, DOME_Z, SOFFIT_OFFSET } from './museum-rotunda.js?v=curves-20261216';
-import { createStarlight } from './museum-starlight.js?v=curves-20261216';
+import { buildRotunda, buildDisplay, buildRelief, DOME_X, DOME_Z, SOFFIT_OFFSET } from './museum-rotunda.js?v=eaves-20261216';
+import { createStarlight } from './museum-starlight.js?v=eaves-20261216';
 
-import { createWater, waterShader } from './museum-water.js?v=openhall-20261216';
-import { ROOM_RADIUS, WATER_EDGE } from './museum-basin.js?v=openhall-20261216';
+import { createWater, waterShader } from './museum-water.js?v=eaves-20261216';
+import { ROOM_RADIUS, WATER_EDGE } from './museum-basin.js?v=eaves-20261216';
 
 export function createMuseumArchitecture({ scene, renderer, camera, halfWidth, ceilingY, chunkLength }) {
   const width = halfWidth * 4; // Walking lane and two recessed galleries.

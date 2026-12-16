@@ -18,6 +18,18 @@ async function visitor(side, z, x = 0) {
   } };
 }
 
+test('the timber screen keeps the curved waterline and meets a straight ceiling on every bay', async () => {
+  const { screenRadius, SCREEN_HEIGHT, ROOM_RADIUS } = await ready;
+  for (let i = -48; i <= 48; i++) {
+    const z = i * 7 / 24;
+    const base = ROOM_RADIUS - 0.61 * Math.cos(Math.PI * z / 7) ** 4;
+    assert.equal(screenRadius(z, 7), base);
+    assert.equal(screenRadius(z, 7, SCREEN_HEIGHT), ROOM_RADIUS);
+    const mount = screenRadius(z, 7, 3.12);
+    assert.ok(Math.abs(mount - (base + (ROOM_RADIUS - base) * 3.12 / SCREEN_HEIGHT)) < 1e-10);
+  }
+});
+
 test('display walls and plaques still block movement on both sides', async () => {
   for (const side of [-1,1]) {
     const out = { moveRight: side };

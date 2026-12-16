@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { createRipples, GRID, ROWS, SCALE, WATER_EDGE, WATER_DEPTH, screenRadius, sprayVelocity } from './museum-basin.js?v=openhall-20261216';
+import { createRipples, GRID, ROWS, SCALE, WATER_EDGE, WATER_DEPTH, screenRadius, sprayVelocity } from './museum-basin.js?v=eaves-20261216';
 
 const gravity = 9.81;
 const level = 0.006;

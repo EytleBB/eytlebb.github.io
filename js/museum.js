@@ -6,8 +6,8 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
-import { createMuseumArchitecture } from './museum-architecture.js?v=curves-20261216';
-import { createBasin, pictureAim, screenRadius } from './museum-basin.js?v=openhall-20261216';
+import { createMuseumArchitecture } from './museum-architecture.js?v=eaves-20261216';
+import { createBasin, pictureAim, screenRadius } from './museum-basin.js?v=eaves-20261216';
 import { createMuseumPlayer } from './museum-player.js?v=splash-20261216';
 import { createMuseumTouchControls, museumFocusDistance } from './museum-touch.js?v=museum-release-20260927';
 import { createMuseumFullscreen } from './museum-fullscreen.js?v=museum-release-20260927';
@@ -629,9 +629,9 @@ const SPEAKER_ANCHOR_Z = REAR_WALL_OFFSET - CHUNK_LEN - ART_SPACING;
 const FIRST_SPEAKER_Z = SPEAKER_ANCHOR_Z
   - Math.round((SPEAKER_ANCHOR_Z - SPAWN_Z) / CHUNK_LEN) * CHUNK_LEN;
 const SPEAKER_POOL_SIZE = 4;
-// Each speaker sits at a narrow point of the outer screen, on a 0.33 m bracket.
-const SPEAKER_WALL_X = screenRadius(0, ART_SPACING) - 0.32;
 const SPEAKER_Y = 3.12;
+// Fit the 0.33 m bracket to the screen at mounting height.
+const SPEAKER_WALL_X = screenRadius(0, ART_SPACING, SPEAKER_Y) - 0.32;
 const SPEAKER_REF_DISTANCE = 4;
 const SPEAKER_EDGE_GAIN = 0.18;
 const SPEAKER_ROLLOFF = 1 - SPEAKER_EDGE_GAIN;

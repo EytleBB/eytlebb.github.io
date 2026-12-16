@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { DOME_X, DOME_Z, canopyHeight } from './museum-rotunda.js?v=curves-20261216';
+import { DOME_X, DOME_Z, canopyHeight } from './museum-rotunda.js?v=eaves-20261216';
 
 export function createStarlight({ ceilingY, length }) {
   // Thirteen patterns tile the 26 resident sections twice.
