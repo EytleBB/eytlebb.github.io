@@ -389,7 +389,7 @@ html[lang="en"] .pl-grove-title { letter-spacing:.06em; }
 }
 .pl-page::before {
   /* Double ochre margin rule */
-  content:''; position:absolute; top:calc(var(--pl-hinge) + 4.0rem); bottom:2.7rem; left:2.45rem; width:3px;
+  content:''; position:absolute; top:calc(var(--pl-hinge) + 4.0rem); bottom:2.35rem; left:2.45rem; width:3px;
   border-inline:1px solid var(--pl-margin); opacity:.88; pointer-events:none;
 }
 .pl-page-head {
@@ -421,19 +421,11 @@ html[lang="en"] .pl-grove-title { letter-spacing:.06em; }
 .pl-text-missing { color:var(--pl-ink-soft); }
 
 .pl-grip {
-  position:relative; flex:none; height:2.7rem; padding:0 1.45rem 0 1.2rem;
-  display:flex; align-items:center; justify-content:flex-start; gap:1rem;
-  font:400 .6875rem/1 var(--font-log); letter-spacing:.06em; color:var(--pl-ink-soft);
+  position:relative; flex:none; height:2.35rem;
   cursor:grab; touch-action:none; user-select:none; -webkit-user-select:none;
 }
 .pl-grip:active { cursor:grabbing; }
-.pl-grip-hint { display:inline-flex; align-items:center; gap:.3rem; opacity:.78; transition:opacity var(--t-fast); }
-.pl-sep { width:2.5px; height:2.5px; border-radius:50%; background:currentColor; margin-inline:.22rem; opacity:.75; flex:none; }
-.pl-grip-hint .pl-chev { width:.82rem; height:.82rem; animation:pl-nudge 2.8s var(--ease-out) infinite; }
-.pl-page.is-last .pl-grip-hint .pl-chev { animation-name:pl-nudge-down; }
-.pl-grip:hover .pl-grip-hint { opacity:1; }
 @keyframes pl-nudge { 0%, 70%, 100% { transform:none; } 80% { transform:translateY(-2.5px); } }
-@keyframes pl-nudge-down { 0%, 70%, 100% { transform:none; } 80% { transform:translateY(2.5px); } }
 
 /* Curled bottom-right corner: click to flip forward. */
 .pl-curl {
@@ -549,12 +541,11 @@ html[lang="en"] .pl-label-title { letter-spacing:.03em; text-indent:.03em; }
   .pl-stamp { font-size:.92rem; }
   .pl-ruled { padding:0 1rem 2rem 2.45rem; }
   .pl-page::before { left:1.78rem; }
-  .pl-grip { padding:0 1rem; }
   .pl-turns { gap:.35rem; margin-top:1.5rem; }
 }
 
 @media (prefers-reduced-motion:reduce) {
-  .pl-grip-hint .pl-chev, .pl-open .pl-chev, .pl-grove-wait { animation:none; }
+  .pl-open .pl-chev, .pl-grove-wait { animation:none; }
 }
 
 /* ---------- Horror mode keeps the room, in its red palette ---------- */

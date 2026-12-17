@@ -110,7 +110,7 @@ test('patchlog assets, spiral styling, seamless textures and standalone modules 
 
   const view = read('js/views/patchlog.js');
   assert.doesNotMatch(view, /patchlog-archive|patchlog-flight|patchlog-index|components\/reader/);
-  assert.doesNotMatch(view, /已至末页\s*·/);
+  assert.doesNotMatch(view, /向上拖起翻页|已至末页|向下翻回|Lift to turn/);
   assert.doesNotMatch(view, /PATCH\s*·\s*LOG/);
-  assert.doesNotMatch(view, /pl-kicker|pl-epigraph|pl-tally|pl-legend|pl-weekday|pl-folio|pl-ink/);
+  assert.doesNotMatch(view, /pl-kicker|pl-epigraph|pl-tally|pl-legend|pl-weekday|pl-folio|pl-ink|pl-grip-hint/);
 });

@@ -138,11 +138,7 @@ export function renderPatchlog(stage, data = null) {
           <time class="pl-stamp" datetime="${date}">${stamp(date)}</time>
         </header>
         <div class="pl-ruled" tabindex="0" aria-label="${escapeHtml(`${stamp(date)} ${t('正文', 'entry', '본문')}`)}">${body}</div>
-        <footer class="pl-grip" data-grip-turn="${isLast ? -1 : 1}">
-          <span class="pl-grip-hint">${chevron(isLast ? 'down' : 'up')}${isLast
-            ? `${escapeHtml(t('已至末页', 'Last page', '마지막 쪽'))}<i class="pl-sep" aria-hidden="true"></i>${escapeHtml(t('向下翻回', 'pull down', '아래로'))}`
-            : escapeHtml(t('向上拖起翻页', 'Lift to turn', '위로 들어 넘기기'))}</span>
-        </footer>
+        <footer class="pl-grip" data-grip-turn="${isLast ? -1 : 1}"></footer>
         ${isLast ? '' : `<button type="button" class="pl-curl" data-turn="1" aria-label="${escapeHtml(t('翻到下一页', 'Turn to next page', '다음 페이지로 넘기기'))}"></button>`}
       </div>`;
   }
