@@ -416,15 +416,25 @@ class MuseumGuestbookHTTPTests(unittest.TestCase):
         self.client.proof()
         with self.service.connection() as db:
             dump = "\n".join(db.iterdump())
-            self.assertNotIn("192.0.2.1", dump)
+            dump_without_access = "\n".join(
+                line for line in dump.splitlines()
+                if not line.startswith('INSERT INTO "access_logs"') and not line.startswith("INSERT INTO access_logs")
+            )
+            self.assertNotIn("192.0.2.1", dump_without_access)
+            rate_subjects = [r[0] for r in db.execute("SELECT subject FROM rates")]
+            self.assertFalse(any("192.0.2.1" in s for s in rate_subjects))
             self.assertNotIn(self.client.cookie.split("=", 1)[1], dump)
             self.assertNotIn(self.client.csrf, dump)
+            access_before = db.execute("SELECT COUNT(*) FROM access_logs WHERE ip='192.0.2.1'").fetchone()[0]
+            self.assertGreaterEqual(access_before, 2)
         self.now[0] += 86401
         self.service.prune()
         with self.service.connection() as db:
             self.assertEqual(db.execute("SELECT COUNT(*) FROM challenges").fetchone()[0], 0)
             self.assertEqual(db.execute("SELECT COUNT(*) FROM rates").fetchone()[0], 0)
             self.assertEqual(db.execute("SELECT COUNT(*) FROM comments").fetchone()[0], 1)
+            # Access IP logs are permanently retained across prune().
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM access_logs WHERE ip='192.0.2.1'").fetchone()[0], access_before)
 
     def test_static_preview_denies_internal_hidden_traversal_and_symlinks(self):
         (self.public / "server").mkdir()
@@ -563,8 +573,9 @@ class MuseumGuestbookHTTPTests(unittest.TestCase):
         migrated = api.Guestbook(replace(self.config, db=old))
         self.assertEqual(migrated.summaries([A])["artworks"][0]["title"], "Old title")
         with migrated.connection() as db:
-            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 2)
+            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 3)
             self.assertIn("display_votes", {row[1] for row in db.execute("PRAGMA table_info(names)")})
+            self.assertIsNotNone(db.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='access_logs'").fetchone())
         api.Guestbook(replace(self.config, db=old))  # Reopening is idempotent.
 
     def test_admin_gallery_upload_reorder_delete_and_overview(self):
@@ -681,6 +692,57 @@ class MuseumGuestbookHTTPTests(unittest.TestCase):
         self.assertNotIn("<style", admin_html.lower())
         self.assertNotIn("style=", admin_html.lower())
         self.assertNotIn("https://", admin_html.lower())
+
+    def test_access_ip_logging_for_pages_museum_and_admin(self):
+        self.service.create_admin(None, "owner", "strong-owner-password")
+        admin = AdminClient(self)
+        self.assertEqual(admin.request("GET", "/access-logs")[0], 401)
+
+        # Page visit beacon requires same-origin and valid path, no visitor cookie needed
+        guest = Client(self, ip="203.0.113.10", session=False)
+        status, body, _ = guest.request(
+            "POST", "/visit", {"path": "/patchlog"},
+            extra={"Origin": self.origin, "Content-Type": "application/json", "User-Agent": "TestBrowser/1.0"},
+        )
+        self.assertEqual((status, body), (200, {"ok": True}))
+        self.assertEqual(guest.request("POST", "/visit", {"path": "/../secret"}, extra={"Origin": self.origin, "Content-Type": "application/json"})[0], 400)
+        self.assertEqual(guest.request("POST", "/visit", {"path": "/"}, extra={"Origin": "https://evil.example", "Content-Type": "application/json"})[0], 403)
+
+        # Museum API actions record real IP
+        museum_visitor = Client(self, ip="203.0.113.20")
+        name_id = museum_visitor.write("names", "Starlight")[1]["id"]
+        museum_visitor.write("votes", name_id=name_id)
+        museum_visitor.write("comments", "Nice painting")
+
+        # Admin failed and succeeded login record raw IP
+        self.assertEqual(admin.login(password="wrong-password")[0], 401)
+        self.assertEqual(admin.login()[0], 200)
+
+        status, all_logs, _ = admin.request("GET", "/access-logs")
+        self.assertEqual(status, 200)
+        self.assertGreaterEqual(all_logs["stats"]["total"], 7)
+        self.assertGreaterEqual(all_logs["stats"]["uniqueIps"], 4)
+
+        status, page_logs, _ = admin.request("GET", "/access-logs?kind=page&q=patchlog")
+        self.assertEqual(status, 200)
+        self.assertEqual(len(page_logs["entries"]), 1)
+        self.assertEqual(page_logs["entries"][0]["ip"], "203.0.113.10")
+        self.assertEqual(page_logs["entries"][0]["userAgent"], "TestBrowser/1.0")
+
+        status, api_logs, _ = admin.request("GET", "/access-logs?kind=api&q=203.0.113.20")
+        self.assertEqual(status, 200)
+        actions = {e["action"] for e in api_logs["entries"]}
+        self.assertTrue({"museum_session", "submit_name", "vote", "submit_comment"} <= actions)
+
+        status, admin_logs, _ = admin.request("GET", "/access-logs?kind=admin")
+        self.assertEqual(status, 200)
+        admin_actions = {e["action"] for e in admin_logs["entries"]}
+        self.assertTrue({"admin_login_fail", "admin_login_ok"} <= admin_actions)
+        self.assertEqual(admin_logs["entries"][0]["ip"], "192.0.2.55")
+
+        status, overview, _ = admin.request("GET", "/overview")
+        self.assertEqual(status, 200)
+        self.assertEqual(overview["access"]["total"], all_logs["stats"]["total"])
 
 
 if __name__ == "__main__":

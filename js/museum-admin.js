@@ -10,7 +10,19 @@
     gallery: { label: '图片与排序', sub: '展馆媒体' },
     logs: { label: '斑驳日志', sub: '添加与编辑器' },
     audit: { label: '操作记录', sub: '审计追踪' },
+    access: { label: '访问 IP', sub: '全站与后台记录' },
     users: { label: '管理员账号', sub: '权限控制' },
+  };
+
+  const ACCESS_ACTION_LABELS = {
+    page_view: '访问页面',
+    museum_session: '展馆会话',
+    submit_name: '画作取名',
+    submit_comment: '访客评论',
+    vote: '画作投票',
+    admin_login_ok: '后台登录成功',
+    admin_login_fail: '后台登录失败',
+    admin_logout: '后台退出',
   };
 
   const ACTION_LABELS = {
@@ -58,6 +70,11 @@
     loadedLogContent: '',
     logDirty: false,
     auditOffset: 0,
+    accessKind: 'all',
+    accessOffset: 0,
+    accessEntries: [],
+    accessStats: null,
+    accessSearchTimer: null,
     cmdOpen: false,
     cmdFiltered: [],
     cmdActiveIndex: 0,
@@ -228,17 +245,19 @@
     $('nav-count-artworks').textContent = String(state.artworks.length);
     $('nav-count-gallery').textContent = String(state.artworks.length);
     $('nav-count-logs').textContent = String(state.logs.length);
+    $('nav-count-access').textContent = String(state.overview?.access?.total ?? 0);
 
     const list = $('sidebar-metrics-list');
     list.replaceChildren();
     if (!state.overview) return;
     const g = state.overview.gallery;
     const l = state.overview.logs;
+    const a = state.overview.access || { uniqueIps: 0 };
     const metrics = [
       { label: '展馆画作', count: g.totalArtworks, dot: 'dot-amber', tab: 'gallery' },
       { label: '已定名作品', count: g.namedArtworks, dot: 'dot-emerald', tab: 'artworks' },
       { label: '斑驳日志', count: l.totalLogs, dot: 'dot-sky', tab: 'logs' },
-      { label: '公开评论', count: g.visibleComments, dot: 'dot-rose', tab: 'artworks' },
+      { label: '独立访客 IP', count: a.uniqueIps, dot: 'dot-rose', tab: 'access' },
       { label: '隐藏条目', count: g.hiddenNames + g.hiddenComments, dot: 'dot-violet', tab: 'artworks' },
     ];
     for (const m of metrics) {
@@ -290,6 +309,7 @@
       startNewLog(true);
     }
     if (tab === 'audit') loadAudit(false).catch(report);
+    if (tab === 'access') loadAccessLogs(false).catch(report);
     if (tab === 'users') loadUsers().catch(report);
   }
 
@@ -1125,6 +1145,148 @@
     $('audit-more').hidden = data.nextOffset === null;
   }
 
+  /* ==========================================================================
+     VIEW: ACCESS IP LOGS
+     ========================================================================== */
+  async function loadAccessLogs(more) {
+    const offset = more ? state.accessOffset : 0;
+    const q = $('access-search').value.trim();
+    const params = new URLSearchParams({
+      offset: String(offset),
+      kind: state.accessKind,
+      q,
+    });
+    const data = await request(`/access-logs?${params.toString()}`);
+    if (more) {
+      state.accessEntries.push(...data.entries);
+    } else {
+      state.accessEntries = data.entries;
+    }
+    state.accessStats = data.stats;
+    state.accessOffset = data.nextOffset;
+    $('access-more').hidden = data.nextOffset === null;
+    $('nav-count-access').textContent = String(data.stats?.total ?? state.accessEntries.length);
+    renderAccessView();
+  }
+
+  function renderAccessView() {
+    const kpiGrid = $('access-kpi-grid');
+    kpiGrid.replaceChildren();
+    const stats = state.accessStats || { total: 0, uniqueIps: 0, todayCount: 0, todayUniqueIps: 0, topIps: [] };
+    const kpis = [
+      { label: '累计访问记录', val: `${stats.total} 条`, sub: '全站页面 · 展馆 API · 后台登录', dot: 'dot-sky' },
+      { label: '独立访客 IP', val: `${stats.uniqueIps} 个`, sub: '历史去重独立来源', dot: 'dot-amber' },
+      { label: '今日访问 / 独立 IP', val: `${stats.todayCount} / ${stats.todayUniqueIps}`, sub: '本日新增访问与独立 IP', dot: 'dot-emerald' },
+    ];
+    for (const k of kpis) {
+      const card = node('div', 'ember-card access-kpi-card');
+      const top = node('div', 'metric-delta-row');
+      top.append(node('span', `ember-dot ${k.dot}`), node('span', 'metric-label', k.label));
+      card.append(top, node('div', 'access-kpi-val tabular-nums', k.val), node('div', 'access-kpi-sub', k.sub));
+      kpiGrid.append(card);
+    }
+
+    const topWrap = $('access-top-ips');
+    topWrap.replaceChildren();
+    const currentQ = $('access-search').value.trim();
+    if (stats.topIps && stats.topIps.length) {
+      topWrap.hidden = false;
+      topWrap.append(node('span', 'top-ips-label', '高频 IP 快捷筛选：'));
+      for (const item of stats.topIps) {
+        const chip = node('button', `ip-chip${currentQ === item.ip ? ' active' : ''}`);
+        chip.type = 'button';
+        chip.append(node('span', '', item.ip), node('span', 'ember-mono-pill', `${item.count}次`));
+        chip.addEventListener('click', () => {
+          $('access-search').value = currentQ === item.ip ? '' : item.ip;
+          loadAccessLogs(false).catch(report);
+        });
+        topWrap.append(chip);
+      }
+    } else {
+      topWrap.hidden = true;
+    }
+
+    const target = $('access-list');
+    target.replaceChildren();
+    if (!state.accessEntries.length) {
+      target.append(node('p', 'empty-state', '暂无匹配的访问 IP 记录。'));
+      return;
+    }
+
+    for (const entry of state.accessEntries) {
+      const row = node('div', 'access-row');
+
+      const kindLabel = entry.kind === 'page' ? '页面' : entry.kind === 'api' ? '展馆' : '后台';
+      const badgeCls = entry.action === 'admin_login_fail'
+        ? 'badge-rose'
+        : entry.kind === 'page'
+          ? 'badge-sky'
+          : entry.kind === 'api'
+            ? 'badge-emerald'
+            : 'badge-amber';
+
+      const ipBtn = node('button', 'access-ip-btn', entry.ip);
+      ipBtn.type = 'button';
+      ipBtn.title = '点击按此 IP 筛选';
+      ipBtn.addEventListener('click', () => {
+        $('access-search').value = $('access-search').value.trim() === entry.ip ? '' : entry.ip;
+        loadAccessLogs(false).catch(report);
+      });
+
+      const actionLabel = ACCESS_ACTION_LABELS[entry.action] || entry.action;
+      const meta = node('div', 'access-meta');
+      const detailParts = [actionLabel, entry.actor ? `账号:${entry.actor}` : '', entry.detail].filter(Boolean).join(' · ');
+      meta.append(
+        node('span', 'access-detail', detailParts),
+        node('span', 'access-ua', entry.userAgent || '-')
+      );
+
+      row.append(
+        node('time', 'audit-time tabular-nums', new Date(entry.createdAt).toLocaleString('zh-CN')),
+        node('span', `status-badge ${badgeCls}`, kindLabel),
+        ipBtn,
+        node('span', 'access-path', entry.path),
+        meta
+      );
+      target.append(row);
+    }
+  }
+
+  function exportAccessCsv() {
+    if (!state.accessEntries.length) {
+      notice('当前列表没有可导出的访问记录。', true);
+      return;
+    }
+    const esc = val => {
+      const s = String(val ?? '');
+      const safe = /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;
+      return `"${safe.replace(/"/g, '""')}"`;
+    };
+    const header = ['ID', '时间', '类型', '动作', 'IP', '路径', '账号', '详情', 'UserAgent'].map(esc).join(',');
+    const lines = state.accessEntries.map(e => [
+      e.id,
+      new Date(e.createdAt).toLocaleString('zh-CN'),
+      e.kind,
+      e.action,
+      e.ip,
+      e.path,
+      e.actor,
+      e.detail,
+      e.userAgent,
+    ].map(esc).join(','));
+    const csv = '\uFEFF' + [header, ...lines].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `eytle-access-logs-${todayISO()}.csv`;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+    notice(`已导出 ${state.accessEntries.length} 条访问 IP 记录。`);
+  }
+
   async function loadUsers() {
     const data = await request('/users');
     const target = $('user-list');
@@ -1248,6 +1410,7 @@
       { label: '前往 斑驳日志编辑器', hint: `${state.logs.length} 篇`, dot: 'dot-rose', action: () => switchTab('logs') },
       { label: '新建一篇斑驳日志', hint: '快捷操作', dot: 'dot-emerald', action: () => { switchTab('logs'); startNewLog(); } },
       { label: '前往 操作记录', hint: '审计', dot: 'dot-violet', action: () => switchTab('audit') },
+      { label: '前往 访问 IP 记录', hint: `${state.overview?.access?.total ?? 0} 条`, dot: 'dot-sky', action: () => switchTab('access') },
     ];
     if (state.role === 'owner') {
       cmds.push({ label: '前往 管理员账号', hint: '权限', dot: 'dot-amber', action: () => switchTab('users') });
@@ -1479,6 +1642,20 @@
   // Audit & Users events
   $('audit-refresh').addEventListener('click', () => loadAudit(false).catch(report));
   $('audit-more').addEventListener('click', () => loadAudit(true).catch(report));
+  $('access-refresh').addEventListener('click', () => loadAccessLogs(false).catch(report));
+  $('access-more').addEventListener('click', () => loadAccessLogs(true).catch(report));
+  $('access-export').addEventListener('click', exportAccessCsv);
+  document.querySelectorAll('#access-kind-bar .seg-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      state.accessKind = btn.dataset.accessKind;
+      document.querySelectorAll('#access-kind-bar .seg-btn').forEach(b => b.classList.toggle('seg-active', b === btn));
+      loadAccessLogs(false).catch(report);
+    });
+  });
+  $('access-search').addEventListener('input', () => {
+    clearTimeout(state.accessSearchTimer);
+    state.accessSearchTimer = setTimeout(() => loadAccessLogs(false).catch(report), 220);
+  });
   $('create-user').addEventListener('submit', async event => {
     event.preventDefault();
     const form = event.currentTarget;
