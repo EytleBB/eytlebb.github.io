@@ -42,8 +42,9 @@ except ImportError:  # pragma: no cover - optional only when upload endpoint is 
 API = "/api/museum/v1"
 COOKIE = "museum_visitor"
 ADMIN_COOKIE = "museum_admin"
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 PAGE_SIZE = 20
+ACCESS_PAGE_SIZE = 100
 MAX_BODY = 4096
 MAX_ADMIN_JSON_BODY = 512 * 1024
 MAX_ADMIN_UPLOAD_BYTES = 32 * 1024 * 1024
@@ -207,6 +208,20 @@ CREATE TABLE IF NOT EXISTS admin_audit (
     created_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS admin_audit_recent ON admin_audit(id DESC);
+CREATE TABLE IF NOT EXISTS access_logs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    ip TEXT NOT NULL,
+    kind TEXT NOT NULL CHECK(kind IN ('page', 'api', 'admin')),
+    action TEXT NOT NULL,
+    path TEXT NOT NULL,
+    actor TEXT NOT NULL DEFAULT '',
+    detail TEXT NOT NULL DEFAULT '',
+    user_agent TEXT NOT NULL DEFAULT '',
+    created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS access_logs_recent ON access_logs(id DESC);
+CREATE INDEX IF NOT EXISTS access_logs_ip ON access_logs(ip, id DESC);
+CREATE INDEX IF NOT EXISTS access_logs_kind ON access_logs(kind, id DESC);
 """
 
 
@@ -277,6 +292,13 @@ def hex_gallery_id(filename):
     return int(match[1], 16) if match else None
 
 
+def clean_log_field(value, limit):
+    if not isinstance(value, str):
+        return ""
+    cleaned = "".join(" " if ch in "\r\n\t" else ch for ch in value if not unicodedata.category(ch).startswith("C") or ch in "\r\n\t")
+    return " ".join(cleaned.split())[:limit]
+
+
 class Guestbook:
     def __init__(self, config):
         config.validate()
@@ -290,7 +312,7 @@ class Guestbook:
         self.gallery_ids()  # Fail startup if the trusted index cannot be loaded.
         with self.connection() as db:
             version = db.execute("PRAGMA user_version").fetchone()[0]
-            if version not in (0, 1, SCHEMA_VERSION):
+            if version not in (0, 1, 2, SCHEMA_VERSION):
                 raise ValueError("Unsupported guestbook database schema version")
             db.execute("PRAGMA journal_mode=WAL")
             db.executescript(SCHEMA)
@@ -480,7 +502,7 @@ class Guestbook:
             "nextCommentsOffset": comments_offset + PAGE_SIZE if len(comments) > PAGE_SIZE else None,
         }
 
-    def mutate(self, artwork, kind, visitor, ip, body):
+    def mutate(self, artwork, kind, visitor, ip, body, raw_ip="", user_agent=""):
         self.artwork(artwork)
         if not isinstance(body.get("website", ""), str) or body.get("website", ""):
             raise APIError(400, "invalid_request", "Unable to accept this submission.")
@@ -515,6 +537,8 @@ class Guestbook:
                 # A manual selection is temporary: the next public vote returns
                 # the artwork to its normal vote-driven ranking.
                 db.execute("DELETE FROM title_selections WHERE artwork=?", (artwork,))
+                if raw_ip:
+                    self.record_access(raw_ip, "api", "vote", f"{API}/artworks/{artwork}/votes", detail=f"{artwork} ({'投票' if voted else '撤票'})", user_agent=user_agent, db=db, now=now)
                 return {"ok": True, "voted": voted, "artwork": self.summary(db, artwork)}
             self.rate(db, "text-ip-day", ip, 40, 86400, now)
             self.rate(db, kind + "-visitor-art-day", visitor + ":" + artwork, 3 if kind == "names" else 10, 86400, now)
@@ -525,6 +549,9 @@ class Guestbook:
                 row = db.execute(f"INSERT INTO {kind}(artwork,text,normalized,author,created_at) VALUES(?,?,?,?,?)", (artwork, text, normalized, visitor, now))
             except sqlite3.IntegrityError as exc:
                 raise APIError(409, "duplicate", "This contribution has already been submitted.") from exc
+            if raw_ip:
+                action = "submit_name" if kind == "names" else "submit_comment"
+                self.record_access(raw_ip, "api", action, f"{API}/artworks/{artwork}/{kind}", detail=f"{artwork} #{row.lastrowid}", user_agent=user_agent, db=db, now=now)
             return {"ok": True, "id": row.lastrowid, "artwork": self.summary(db, artwork)}
 
     def moderate(self, kind, identity, hidden):
@@ -566,8 +593,42 @@ class Guestbook:
             self.audit(db, actor, "user_create", kind="user", target_id=row.lastrowid, details={"username": username, "role": role})
         return {"id": row.lastrowid, "username": username, "role": role, "active": True}
 
-    def admin_login(self, username, password, ip):
+    def record_access(self, ip_raw, kind, action, path, actor="", detail="", user_agent="", db=None, now=None):
+        if not ip_raw:
+            return
+        ip_text = clean_log_field(str(ip_raw), 64)
+        if not ip_text:
+            return
+        row_values = (
+            ip_text,
+            kind,
+            clean_log_field(action, 40),
+            clean_log_field(path, 160),
+            clean_log_field(actor, 64),
+            clean_log_field(detail, 160),
+            clean_log_field(user_agent, 240),
+            int(self.clock() if now is None else now),
+        )
+        if db is not None:
+            db.execute("INSERT INTO access_logs(ip,kind,action,path,actor,detail,user_agent,created_at) VALUES(?,?,?,?,?,?,?,?)", row_values)
+            return
+        with self.transaction() as conn:
+            conn.execute("INSERT INTO access_logs(ip,kind,action,path,actor,detail,user_agent,created_at) VALUES(?,?,?,?,?,?,?,?)", row_values)
+
+    def record_page_visit(self, raw_ip, hashed_ip, path, user_agent=""):
+        if not isinstance(path, str) or not 1 <= len(path) <= 160 or not path.startswith("/") or ".." in path or "\x00" in path or any(ch.isspace() or unicodedata.category(ch).startswith("C") for ch in path):
+            raise APIError(400, "invalid_request", "Invalid visit path.")
+        now = int(self.clock())
+        with self.transaction() as db:
+            self.rate(db, "visit-global", "all", 10000, 3600, now)
+            self.rate(db, "visit-ip", hashed_ip, 120, 60, now)
+            self.record_access(raw_ip, "page", "page_view", path, user_agent=user_agent, db=db, now=now)
+        return {"ok": True}
+
+    def admin_login(self, username, password, ip, raw_ip="", user_agent=""):
         if not isinstance(username, str) or not isinstance(password, str) or len(username) > 100 or len(password) > 512:
+            if raw_ip:
+                self.record_access(raw_ip, "admin", "admin_login_fail", f"{API}/admin/login", detail="invalid_input", user_agent=user_agent)
             raise APIError(401, "login_failed", "Username or password is incorrect.")
         now = int(self.clock())
         with self.transaction() as db:
@@ -585,15 +646,21 @@ class Guestbook:
         finally:
             self._login_slots.release()
         if not matches or not row:
+            if raw_ip:
+                self.record_access(raw_ip, "admin", "admin_login_fail", f"{API}/admin/login", actor=username[:32], user_agent=user_agent, now=now)
             raise APIError(401, "login_failed", "Username or password is incorrect.")
         token = secrets.token_hex(32)
         with self.transaction() as db:
             current = db.execute("SELECT id,username,role FROM admin_users WHERE id=? AND active=1", (row["id"],)).fetchone()
             if not current:
+                if raw_ip:
+                    self.record_access(raw_ip, "admin", "admin_login_fail", f"{API}/admin/login", actor=username[:32], user_agent=user_agent, db=db, now=now)
                 raise APIError(401, "login_failed", "Username or password is incorrect.")
             db.execute("DELETE FROM admin_sessions WHERE expires_at<=? OR last_seen<?", (now, now - ADMIN_IDLE_TTL))
             db.execute("INSERT INTO admin_sessions VALUES(?,?,?,?)", (hashlib.sha256(token.encode()).hexdigest(), row["id"], now + ADMIN_SESSION_TTL, now))
-            self.audit(db, current, "login")
+            self.audit(db, current, "login", details={"ip": raw_ip} if raw_ip else None)
+            if raw_ip:
+                self.record_access(raw_ip, "admin", "admin_login_ok", f"{API}/admin/login", actor=row["username"], user_agent=user_agent, db=db, now=now)
         return token, {"username": row["username"], "role": row["role"], "csrf": self.digest("admin-csrf", token)}
 
     def admin_identity(self, cookie_header):
@@ -617,10 +684,12 @@ class Guestbook:
                 db.execute("UPDATE admin_sessions SET last_seen=? WHERE token_hash=?", (now, token_hash))
         return dict(row), token_hash, self.digest("admin-csrf", token)
 
-    def admin_logout(self, actor, token_hash):
+    def admin_logout(self, actor, token_hash, raw_ip="", user_agent=""):
         with self.transaction() as db:
             db.execute("DELETE FROM admin_sessions WHERE token_hash=?", (token_hash,))
-            self.audit(db, actor, "logout")
+            self.audit(db, actor, "logout", details={"ip": raw_ip} if raw_ip else None)
+            if raw_ip:
+                self.record_access(raw_ip, "admin", "admin_logout", f"{API}/admin/logout", actor=actor["username"], user_agent=user_agent, db=db)
 
     def admin_users(self, actor):
         if actor["role"] != "owner":
@@ -749,6 +818,7 @@ class Guestbook:
         order = self.gallery_order()
         manifest = self._read_preview_manifest()
         items = manifest.get("items", {})
+        today_start = int(datetime.fromtimestamp(int(self.clock())).replace(hour=0, minute=0, second=0, microsecond=0).timestamp())
         with self.connection() as db:
             db.execute("BEGIN")
             summaries = [self.summary(db, artwork) for artwork in order]
@@ -757,6 +827,13 @@ class Guestbook:
             visible_comments = db.execute("SELECT COUNT(*) FROM comments WHERE hidden=0").fetchone()[0]
             hidden_comments = db.execute("SELECT COUNT(*) FROM comments WHERE hidden=1").fetchone()[0]
             total_votes = db.execute("SELECT COUNT(*) FROM votes").fetchone()[0]
+            access_total, access_unique, access_today, access_today_unique = db.execute(
+                """SELECT COUNT(*), COUNT(DISTINCT ip),
+                   SUM(CASE WHEN created_at>=? THEN 1 ELSE 0 END),
+                   COUNT(DISTINCT CASE WHEN created_at>=? THEN ip END)
+                   FROM access_logs""",
+                (today_start, today_start),
+            ).fetchone()
             db.commit()
         named = sum(1 for item in summaries if item["title"])
         orig_bytes = sum(int(items.get(art, {}).get("sourceBytes") or 0) for art in order)
@@ -787,7 +864,71 @@ class Guestbook:
                 "totalBytes": sum(item["bytes"] for item in logs_data["logs"]),
                 "monthlyCounts": monthly_counts,
             },
+            "access": {
+                "total": access_total or 0,
+                "uniqueIps": access_unique or 0,
+                "todayCount": access_today or 0,
+                "todayUniqueIps": access_today_unique or 0,
+            },
             "recentAudit": self.admin_audit_entries(actor, 0)["entries"][:8],
+        }
+
+    def admin_access_logs(self, offset=0, kind="all", query=""):
+        if kind not in ("all", "page", "api", "admin"):
+            raise APIError(400, "invalid_request", "Invalid access log kind.")
+        clauses = []
+        params = []
+        if kind != "all":
+            clauses.append("kind=?")
+            params.append(kind)
+        q = clean_log_field(query, 80)
+        if q:
+            escaped = q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+            like = f"%{escaped}%"
+            clauses.append("(ip LIKE ? ESCAPE '\\' OR path LIKE ? ESCAPE '\\' OR action LIKE ? ESCAPE '\\' OR actor LIKE ? ESCAPE '\\' OR detail LIKE ? ESCAPE '\\' OR user_agent LIKE ? ESCAPE '\\')")
+            params.extend([like] * 6)
+        where = ("WHERE " + " AND ".join(clauses)) if clauses else ""
+        today_start = int(datetime.fromtimestamp(int(self.clock())).replace(hour=0, minute=0, second=0, microsecond=0).timestamp())
+        with self.connection() as db:
+            db.execute("BEGIN")
+            rows = db.execute(
+                f"SELECT id,ip,kind,action,path,actor,detail,user_agent,created_at FROM access_logs {where} ORDER BY id DESC LIMIT ? OFFSET ?",
+                (*params, ACCESS_PAGE_SIZE + 1, offset),
+            ).fetchall()
+            total, unique_ips, today_count, today_unique = db.execute(
+                """SELECT COUNT(*), COUNT(DISTINCT ip),
+                   SUM(CASE WHEN created_at>=? THEN 1 ELSE 0 END),
+                   COUNT(DISTINCT CASE WHEN created_at>=? THEN ip END)
+                   FROM access_logs""",
+                (today_start, today_start),
+            ).fetchone()
+            top_rows = db.execute(
+                "SELECT ip, COUNT(*) AS cnt, MAX(created_at) AS last_seen FROM access_logs GROUP BY ip ORDER BY cnt DESC, last_seen DESC LIMIT 6"
+            ).fetchall()
+            db.commit()
+        return {
+            "entries": [
+                {
+                    "id": r["id"],
+                    "ip": r["ip"],
+                    "kind": r["kind"],
+                    "action": r["action"],
+                    "path": r["path"],
+                    "actor": r["actor"],
+                    "detail": r["detail"],
+                    "userAgent": r["user_agent"],
+                    "createdAt": utc(r["created_at"]),
+                }
+                for r in rows[:ACCESS_PAGE_SIZE]
+            ],
+            "nextOffset": offset + ACCESS_PAGE_SIZE if len(rows) > ACCESS_PAGE_SIZE else None,
+            "stats": {
+                "total": total or 0,
+                "uniqueIps": unique_ips or 0,
+                "todayCount": today_count or 0,
+                "todayUniqueIps": today_unique or 0,
+                "topIps": [{"ip": r["ip"], "count": r["cnt"], "lastSeen": utc(r["last_seen"])} for r in top_rows],
+            },
         }
 
     def admin_gallery_list(self):
@@ -1257,10 +1398,15 @@ class Handler(BaseHTTPRequestHandler):
             raise APIError(404, "not_found", "Unknown endpoint.")
         if self.command not in ("GET", "POST"):
             raise APIError(405, "method_not_allowed", "Method not allowed.")
-        ip = self.service.ip_hash(self.client_ip())
+        raw_ip = self.client_ip()
+        ip = self.service.ip_hash(raw_ip)
+        ua = self.headers.get("User-Agent", "")
         self.service.read_limit(ip)
         if path == API + "/admin" or path.startswith(API + "/admin/"):
-            return self.admin_dispatch(path, parsed.query, ip)
+            return self.admin_dispatch(path, parsed.query, ip, raw_ip, ua)
+        if self.command == "POST" and path == API + "/visit":
+            body = self.body(max_bytes=512)
+            return self.json_response(200, self.service.record_page_visit(raw_ip, ip, body.get("path"), user_agent=ua))
         visitor = self.service.visitor(self.headers.get("Cookie"))
         if self.command == "POST":
             if not visitor:
@@ -1275,7 +1421,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.json_response(200, self.service.challenge(visitor, ip))
             match = re.fullmatch(re.escape(API) + r"/artworks/([^/]+)/(names|comments|votes)", path)
             if match:
-                return self.json_response(200, self.service.mutate(match[1], match[2], visitor, ip, body))
+                return self.json_response(200, self.service.mutate(match[1], match[2], visitor, ip, body, raw_ip=raw_ip, user_agent=ua))
         else:
             try:
                 query = parse_qs(parsed.query, keep_blank_values=True, max_num_fields=10)
@@ -1286,6 +1432,7 @@ class Handler(BaseHTTPRequestHandler):
                 if not visitor:
                     cookie = self.service.issue_cookie()
                     visitor = self.service.visitor(COOKIE + "=" + cookie)
+                self.service.record_access(raw_ip, "api", "museum_session", path, detail="new" if cookie else "resume", user_agent=ua)
                 return self.json_response(200, {"csrf": self.service.csrf(visitor), "powBits": self.service.config.pow_bits}, cookie=cookie)
             if path == API + "/health":
                 return self.json_response(200, {"ok": True})
@@ -1306,11 +1453,11 @@ class Handler(BaseHTTPRequestHandler):
                 return self.json_response(200, self.service.detail(match[1], visitor, *offsets))
         raise APIError(404, "not_found", "Unknown endpoint.")
 
-    def admin_dispatch(self, path, query_string, ip):
+    def admin_dispatch(self, path, query_string, ip, raw_ip="", ua=""):
         base = API + "/admin"
         if self.command == "POST" and path == base + "/login":
             body = self.body()
-            token, session = self.service.admin_login(body.get("username"), body.get("password"), ip)
+            token, session = self.service.admin_login(body.get("username"), body.get("password"), ip, raw_ip=raw_ip, user_agent=ua)
             return self.json_response(200, session, admin_cookie=token)
         actor, token_hash, csrf = self.service.admin_identity(self.headers.get("Cookie"))
         if self.command == "POST":
@@ -1323,7 +1470,7 @@ class Handler(BaseHTTPRequestHandler):
             max_json = MAX_ADMIN_JSON_BODY if (path == base + "/logs" or path.startswith(base + "/logs/")) else MAX_BODY
             body = self.body(max_bytes=max_json)
             if path == base + "/logout":
-                self.service.admin_logout(actor, token_hash)
+                self.service.admin_logout(actor, token_hash, raw_ip=raw_ip, user_agent=ua)
                 return self.json_response(200, {"ok": True}, admin_cookie="")
             if path == base + "/users":
                 return self.json_response(200, self.service.create_admin(actor, body.get("username"), body.get("password")))
@@ -1369,6 +1516,17 @@ class Handler(BaseHTTPRequestHandler):
             match = re.fullmatch(re.escape(base) + r"/logs/([^/]+)", path)
             if match and not query:
                 return self.json_response(200, self.service.admin_log_read(match[1]))
+            if path == base + "/access-logs":
+                if set(query) - {"offset", "kind", "q"}:
+                    raise APIError(400, "invalid_request", "Unknown access log parameter.")
+                offset_vals = query.get("offset", ["0"])
+                if len(offset_vals) != 1 or not re.fullmatch(r"[0-9]{1,7}", offset_vals[0]):
+                    raise APIError(400, "invalid_request", "Invalid offset.")
+                kind_vals = query.get("kind", ["all"])
+                q_vals = query.get("q", [""])
+                if len(kind_vals) != 1 or len(q_vals) != 1:
+                    raise APIError(400, "invalid_request", "Invalid access log filter.")
+                return self.json_response(200, self.service.admin_access_logs(int(offset_vals[0]), kind_vals[0], q_vals[0]))
             if path == base + "/audit" or re.fullmatch(re.escape(base) + r"/artworks/[^/]+", path):
                 if set(query) - {"offset"} or len(query.get("offset", ["0"])) != 1 or not re.fullmatch(r"[0-9]{1,7}", query.get("offset", ["0"])[0]):
                     raise APIError(400, "invalid_request", "Invalid offset.")

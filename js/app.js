@@ -10,6 +10,7 @@ import { initMobileMenu } from './components/mobile-menu.js';
 import { closeActiveOverlay } from './components/overlay.js';
 import { openReader } from './components/reader.js';
 import { cachedLogDates } from './data/loaders.js';
+import { reportVisit } from './lib/visit.js';
 import { initAmbientMotion } from './motion/ambient.js';
 import { revealAll } from './motion/reveal.js';
 import { renderHome } from './views/home.js';
@@ -39,6 +40,7 @@ function mountSection(section, { replace = false, data = null, animate = false }
     state.section = target;
     document.documentElement.dataset.section = target;
     writeHistory(target, { replace, data });
+    reportVisit(location.pathname);
     syncActiveNav();
     if (changed) window.scrollTo({ top: 0, behavior: 'instant' });
     currentView = target === 'about'

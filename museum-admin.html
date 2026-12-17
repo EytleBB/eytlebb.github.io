@@ -6,9 +6,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="referrer" content="no-referrer">
   <title>Eytle Admin · 内容管理后台</title>
-  <link rel="stylesheet" href="css/museum-admin.css?v=ember-20261216">
+  <link rel="stylesheet" href="css/museum-admin.css?v=access-20261217">
   <link rel="stylesheet" href="css/site-horror.css?v=horror-intensity-20261003" />
-  <script src="js/museum-admin.js?v=ember-20261216" defer></script>
+  <script src="js/museum-admin.js?v=access-20261217" defer></script>
 </head>
 <body>
   <p id="notice" class="sr-notice" role="status" aria-live="polite"></p>
@@ -146,6 +146,18 @@
                 </svg>
                 <span class="sidebar-hide-on-collapse">操作记录</span>
               </span>
+            </button>
+
+            <button type="button" data-tab="access" class="nav-item sidebar-center-on-collapse">
+              <span class="nav-item-main">
+                <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <circle cx="8" cy="8" r="5.6" />
+                  <ellipse cx="8" cy="8" rx="2.4" ry="5.6" />
+                  <line x1="2.6" y1="8" x2="13.4" y2="8" />
+                </svg>
+                <span class="sidebar-hide-on-collapse">访问 IP</span>
+              </span>
+              <span id="nav-count-access" class="sidebar-hide-on-collapse nav-count tabular-nums">0</span>
             </button>
 
             <button type="button" data-tab="users" id="users-tab" class="nav-item sidebar-center-on-collapse" hidden>
@@ -380,6 +392,40 @@
           </div>
           <div class="view-footer-actions">
             <button id="audit-more" type="button" class="ember-btn-ghost" hidden>加载更多记录</button>
+          </div>
+        </section>
+
+        <!-- VIEW: ACCESS IP LOGS -->
+        <section id="access-view" class="view-section view-animate" hidden>
+          <div class="view-header">
+            <div>
+              <h1 class="page-title"><span>访问 IP</span> <span class="title-muted">全站与后台记录</span></h1>
+            </div>
+            <div class="header-actions">
+              <button id="access-export" type="button" class="ember-btn-ghost">导出 CSV</button>
+              <button id="access-refresh" type="button" class="ember-scan-btn">刷新记录</button>
+            </div>
+          </div>
+
+          <div id="access-kpi-grid" class="access-kpi-grid"></div>
+
+          <div class="access-toolbar">
+            <div class="segmented-bar" id="access-kind-bar" role="group" aria-label="按类型筛选访问">
+              <button type="button" data-access-kind="all" class="seg-btn seg-active">全部</button>
+              <button type="button" data-access-kind="page" class="seg-btn">页面访问</button>
+              <button type="button" data-access-kind="api" class="seg-btn">展馆 API</button>
+              <button type="button" data-access-kind="admin" class="seg-btn">后台登录</button>
+            </div>
+            <input id="access-search" type="search" class="ember-recessed field-input access-search-input" placeholder="按 IP、路径、账号或设备信息筛选…">
+          </div>
+
+          <div id="access-top-ips" class="top-ips-strip" hidden></div>
+
+          <div class="ember-card table-card">
+            <div id="access-list" class="access-list"></div>
+          </div>
+          <div class="view-footer-actions">
+            <button id="access-more" type="button" class="ember-btn-ghost" hidden>加载更多记录</button>
           </div>
         </section>
 
