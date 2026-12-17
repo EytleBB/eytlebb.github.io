@@ -36,7 +36,6 @@
   --pl-board-edge:#0e151d;
   --pl-ink:#292930;
   --pl-ink-soft:#655e50;
-  --pl-ink-red:#9b4436;
   --pl-rule:rgba(62,92,128,.24);
   --pl-margin:rgba(160,72,58,.36);
   --pl-age:rgba(116,82,40,.19);
@@ -153,14 +152,14 @@
 .pl-desk {
   --pl-top-gap:calc(var(--header-h) + clamp(1.15rem, 2.4vh, 1.85rem));
   display:grid;
-  grid-template-columns:minmax(19.5rem, 24.5rem) minmax(0, 1fr);
+  grid-template-columns:minmax(20rem, 26rem) minmax(0, 1fr);
   gap:clamp(2rem, 4.5vw, 4.5rem);
   align-items:start;
   max-width:74rem;
   margin-inline:auto;
   padding:var(--pl-top-gap) var(--gutter) clamp(1.75rem, 3.6vh, 2.75rem);
 }
-.pl-index { display:flex; flex-direction:column; gap:.85rem; min-width:0; }
+.pl-index { display:flex; flex-direction:column; gap:1rem; min-width:0; }
 
 /* Panels: bookplate frame with double hairline and gilt corner ticks. */
 .pl-titlecard,
@@ -186,30 +185,13 @@
     linear-gradient(var(--pl-foil-soft),var(--pl-foil-soft)) bottom right / 1px 9px no-repeat;
 }
 
-.pl-titlecard { padding:1.05rem 1.25rem .95rem; }
-.pl-kicker {
-  display:flex; align-items:center; gap:.55rem;
-  font:400 .625rem/1 var(--font-body); letter-spacing:.24em; text-transform:uppercase; color:var(--pl-foil);
-}
-.pl-kicker i { width:1.5rem; height:1px; background:var(--pl-foil-soft); }
+.pl-titlecard { padding:1.05rem 1.4rem; }
 .pl-title {
-  margin:.55rem 0 .45rem;
-  font:400 clamp(2rem, 2.7vw, 2.55rem)/1.1 var(--pl-serif);
-  letter-spacing:.08em; color:var(--pl-text-1);
+  margin:0;
+  font:400 clamp(1.95rem, 2.5vw, 2.35rem)/1.15 var(--pl-serif);
+  letter-spacing:.1em; color:var(--pl-text-1);
 }
 html[lang="en"] .pl-title { letter-spacing:-.01em; }
-.pl-epigraph {
-  font:400 .84rem/1.62 var(--pl-serif);
-  color:var(--pl-text-2); max-width:26em;
-}
-html[lang="en"] .pl-epigraph { font-style:italic; font-size:.9rem; }
-.pl-tally {
-  display:grid; grid-template-columns:repeat(3, auto); justify-content:start; gap:1.35rem;
-  margin-top:.75rem; padding-top:.65rem; border-top:1px solid var(--pl-foil-faint);
-}
-.pl-tally div { display:flex; flex-direction:column-reverse; gap:.22rem; }
-.pl-tally dt { font-size:.625rem; letter-spacing:.12em; color:var(--pl-text-3); }
-.pl-tally dd { font:400 .95rem/1 var(--font-log); color:var(--pl-text-1); letter-spacing:.04em; }
 
 /* ---------- Grove ("目录") ---------- */
 .pl-grove-card { padding:.95rem 1.15rem .9rem; }
@@ -234,7 +216,7 @@ html[lang="en"] .pl-grove-title { letter-spacing:.06em; }
 /* Explicit aspect-locked box keeps the SVG and percentage hotspots aligned at every viewport height. */
 .pl-grove {
   position:relative;
-  --pl-grove-h:clamp(17.5rem, calc(100svh - var(--header-h) - 24rem), 26rem);
+  --pl-grove-h:clamp(20rem, calc(100svh - var(--header-h) - 16.5rem), 30.5rem);
   width:min(100%, calc(var(--pl-grove-h) * 400 / 452));
   aspect-ratio:400 / 452;
   margin-inline:auto;
@@ -294,10 +276,8 @@ html[lang="en"] .pl-grove-title { letter-spacing:.06em; }
 .pl-tip-line { font:400 .75rem/1.5 var(--font-log); color:var(--pl-ink); }
 .pl-tip-line:empty { display:none; }
 
-.pl-grove-foot { display:flex; flex-direction:column; gap:.65rem; margin-top:.45rem; }
-.pl-legend { display:flex; align-items:center; gap:.55rem; font-size:.72rem; color:var(--pl-text-3); }
-.pl-legend svg { width:3.4rem; height:.7rem; fill:var(--pl-text-2); opacity:.88; flex:none; }
-.pl-grove-actions { display:flex; flex-wrap:wrap; gap:.4rem; }
+.pl-grove-foot { margin-top:.75rem; }
+.pl-grove-actions { display:flex; flex-wrap:wrap; gap:.45rem; }
 .pl-chip {
   min-height:1.9rem; padding:0 .78rem; border-radius:1rem;
   font-size:.72rem; letter-spacing:.05em; color:var(--pl-text-2);
@@ -409,12 +389,12 @@ html[lang="en"] .pl-grove-title { letter-spacing:.06em; }
 }
 .pl-page::before {
   /* Double ochre margin rule */
-  content:''; position:absolute; top:calc(var(--pl-hinge) + 4.3rem); bottom:2.85rem; left:2.45rem; width:3px;
+  content:''; position:absolute; top:calc(var(--pl-hinge) + 4.0rem); bottom:2.7rem; left:2.45rem; width:3px;
   border-inline:1px solid var(--pl-margin); opacity:.88; pointer-events:none;
 }
 .pl-page-head {
-  display:flex; align-items:center; gap:.75rem;
-  padding:0 1.45rem .85rem 1.2rem; flex:none;
+  display:flex; align-items:center;
+  padding:0 1.45rem .8rem 1.2rem; flex:none;
   user-select:none; -webkit-user-select:none;
 }
 .pl-stamp {
@@ -423,9 +403,6 @@ html[lang="en"] .pl-grove-title { letter-spacing:.06em; }
   border:2px solid var(--pl-ink); box-shadow:2px 2px 0 rgba(36,30,20,.12);
   transform:rotate(-.6deg);
 }
-.pl-weekday { font:400 .8rem/1 var(--font-log); color:var(--pl-ink-soft); letter-spacing:.06em; }
-.pl-folio { margin-left:auto; font:400 .75rem/1 var(--font-log); color:var(--pl-ink-soft); letter-spacing:.06em; }
-.pl-folio b { font-weight:400; color:var(--pl-ink-red); margin-left:.15rem; }
 
 .pl-ruled {
   position:relative; flex:1 1 auto; min-height:0; overflow-y:auto; overscroll-behavior:contain;
@@ -444,8 +421,8 @@ html[lang="en"] .pl-grove-title { letter-spacing:.06em; }
 .pl-text-missing { color:var(--pl-ink-soft); }
 
 .pl-grip {
-  position:relative; flex:none; height:2.85rem; padding:0 1.45rem 0 1.2rem;
-  display:flex; align-items:center; justify-content:space-between; gap:1rem;
+  position:relative; flex:none; height:2.7rem; padding:0 1.45rem 0 1.2rem;
+  display:flex; align-items:center; justify-content:flex-start; gap:1rem;
   font:400 .6875rem/1 var(--font-log); letter-spacing:.06em; color:var(--pl-ink-soft);
   cursor:grab; touch-action:none; user-select:none; -webkit-user-select:none;
 }
@@ -455,8 +432,6 @@ html[lang="en"] .pl-grove-title { letter-spacing:.06em; }
 .pl-grip-hint .pl-chev { width:.82rem; height:.82rem; animation:pl-nudge 2.8s var(--ease-out) infinite; }
 .pl-page.is-last .pl-grip-hint .pl-chev { animation-name:pl-nudge-down; }
 .pl-grip:hover .pl-grip-hint { opacity:1; }
-.pl-ink { margin-right:1.6rem; }
-.pl-page.is-last .pl-ink { margin-right:0; }
 @keyframes pl-nudge { 0%, 70%, 100% { transform:none; } 80% { transform:translateY(-2.5px); } }
 @keyframes pl-nudge-down { 0%, 70%, 100% { transform:none; } 80% { transform:translateY(2.5px); } }
 
@@ -570,8 +545,7 @@ html[lang="en"] .pl-label-title { letter-spacing:.03em; text-indent:.03em; }
 @media (max-width:520px) {
   .pl-room { --pl-line:27px; --pl-font:14.5px; --pl-gap:22px; }
   .pl-titlecard, .pl-grove-card { padding:1rem .95rem; }
-  .pl-tally { gap:1rem; }
-  .pl-page-head { padding:0 1rem .7rem 1rem; gap:.5rem; }
+  .pl-page-head { padding:0 1rem .7rem 1rem; }
   .pl-stamp { font-size:.92rem; }
   .pl-ruled { padding:0 1rem 2rem 2.45rem; }
   .pl-page::before { left:1.78rem; }

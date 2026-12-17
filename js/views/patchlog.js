@@ -31,7 +31,6 @@ export function renderPatchlog(stage, data = null) {
     texts: new Map(),
     counts: new Map(),
     maxCount: 0,
-    totalInk: 0,
     year: null,
     notebook: null,
     status: 'loading',
@@ -79,21 +78,7 @@ export function renderPatchlog(stage, data = null) {
 
   /* ---------- Copy ---------- */
   function renderTitle() {
-    const first = view.pages[0];
-    titlecard.innerHTML = `
-      <p class="pl-kicker"><span>Patch Log</span><i aria-hidden="true"></i><span>${escapeHtml(t('日志', 'Diary', '일지'))}</span></p>
-      <h1 class="pl-title">${escapeHtml(t('斑驳日志', 'Patch Log', '얼룩 일지'))}</h1>
-      <p class="pl-epigraph">${escapeHtml(t(
-        '在看似随机的一日，记录随机的内容——就像白桦原木上的斑块：有的大，有的小，有的密集，有的稀疏。',
-        'Random days, random notes — like the patches on a birch log: some large, some small, some crowded, some sparse.',
-        '무작위로 고른 듯한 하루에 무작위의 내용을 적는다 — 자작나무 줄기의 얼룩처럼 크기도 간격도 제각각이다.',
-      ))}</p>
-      ${view.pages.length ? `
-      <dl class="pl-tally">
-        <div><dt>${escapeHtml(t('篇', 'Entries', '편'))}</dt><dd>${number(view.pages.length)}</dd></div>
-        <div><dt>${escapeHtml(t('字', 'Characters', '글자'))}</dt><dd>${number(view.totalInk)}</dd></div>
-        <div><dt>${escapeHtml(t('开笔', 'Since', '시작'))}</dt><dd>${escapeHtml(stamp(first))}</dd></div>
-      </dl>` : ''}`;
+    titlecard.innerHTML = `<h1 class="pl-title">${escapeHtml(t('斑驳日志', 'Patch Log', '얼룩 일지'))}</h1>`;
   }
 
   function renderGroveChrome() {
@@ -111,10 +96,6 @@ export function renderPatchlog(stage, data = null) {
       yearsEl.innerHTML = `<span class="pl-year">${view.year}</span>`;
     }
     groveFoot.innerHTML = `
-      <p class="pl-legend">
-        <svg viewBox="0 0 64 12" aria-hidden="true" focusable="false"><path d="M2 6c3-2 6-2 8 0-2 2-5 2-8 0Z"/><path d="M20 6c5-3.2 11-3.2 15 0-4 3-10 3.2-15 0Z"/><path d="M42 6c7-4.4 14-4.4 20 0-6 4.2-13 4.4-20 0Z"/></svg>
-        <span>${escapeHtml(t('斑块越宽，那天写得越多', 'Wider patch, longer day', '얼룩이 넓을수록 긴 하루'))}</span>
-      </p>
       <div class="pl-grove-actions">
         <button type="button" class="pl-chip" data-goto="cover">${escapeHtml(t('封面', 'Cover', '표지'))}</button>
         <button type="button" class="pl-chip" data-goto="first">${escapeHtml(t('第一页', 'First page', '첫 페이지'))}</button>
@@ -155,15 +136,12 @@ export function renderPatchlog(stage, data = null) {
       <div class="pl-page${isLast ? ' is-last' : ''}">
         <header class="pl-page-head">
           <time class="pl-stamp" datetime="${date}">${stamp(date)}</time>
-          <span class="pl-weekday">${escapeHtml(weekdayName(date, state.lang))}</span>
-          <span class="pl-folio">No.<b>${String(index + 1).padStart(2, '0')}</b></span>
         </header>
         <div class="pl-ruled" tabindex="0" aria-label="${escapeHtml(`${stamp(date)} ${t('正文', 'entry', '본문')}`)}">${body}</div>
         <footer class="pl-grip" data-grip-turn="${isLast ? -1 : 1}">
           <span class="pl-grip-hint">${chevron(isLast ? 'down' : 'up')}${isLast
             ? `${escapeHtml(t('已至末页', 'Last page', '마지막 쪽'))}<i class="pl-sep" aria-hidden="true"></i>${escapeHtml(t('向下翻回', 'pull down', '아래로'))}`
             : escapeHtml(t('向上拖起翻页', 'Lift to turn', '위로 들어 넘기기'))}</span>
-          <span class="pl-ink">${escapeHtml(inkLabel(view.counts.get(date) || 0))}</span>
         </footer>
         ${isLast ? '' : `<button type="button" class="pl-curl" data-turn="1" aria-label="${escapeHtml(t('翻到下一页', 'Turn to next page', '다음 페이지로 넘기기'))}"></button>`}
       </div>`;
@@ -381,7 +359,6 @@ export function renderPatchlog(stage, data = null) {
     view.texts.clear();
     view.counts.clear();
     view.maxCount = 0;
-    view.totalInk = 0;
     room.dataset.status = 'loading';
     renderTitle();
     renderGroveChrome();
@@ -397,7 +374,6 @@ export function renderPatchlog(stage, data = null) {
       view.texts.set(date, texts[i]);
       const count = inkCount(texts[i]);
       view.counts.set(date, count);
-      view.totalInk += count;
       view.maxCount = Math.max(view.maxCount, count);
     });
 

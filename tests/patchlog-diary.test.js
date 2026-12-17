@@ -112,4 +112,5 @@ test('patchlog assets, spiral styling, seamless textures and standalone modules 
   assert.doesNotMatch(view, /patchlog-archive|patchlog-flight|patchlog-index|components\/reader/);
   assert.doesNotMatch(view, /已至末页\s*·/);
   assert.doesNotMatch(view, /PATCH\s*·\s*LOG/);
+  assert.doesNotMatch(view, /pl-kicker|pl-epigraph|pl-tally|pl-legend|pl-weekday|pl-folio|pl-ink/);
 });
