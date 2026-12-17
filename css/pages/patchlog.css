@@ -179,7 +179,6 @@ html[data-section="patchlog"]:not(.site-horror) .site-header .nav-link::after {
 html[data-section="patchlog"] .site-footer,
 html.site-horror[data-section="patchlog"] .site-footer {
   background:transparent;
-  border-top-color:transparent;
 }
 html[data-section="patchlog"]:not(.site-horror) .site-footer .container { color:var(--pl-text-3); }
 html[data-section="patchlog"]:not(.site-horror) .site-footer .footer-links a { color:var(--pl-text-2); }
