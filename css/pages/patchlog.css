@@ -2,10 +2,11 @@
    Patch Log (/patchlog) — a quiet reading room.
    Left: title + "目录" grove (one birch trunk per month).
    Right: a top-bound spiral diary, one day per leaf.
-   The desk is a single-tone rough bookcloth, never the colour of the paper.
+   The bookcloth desk extends behind the header and footer, and on desktop
+   the whole room fits inside a single viewport with no page scroll.
    ============================================================ */
 
-.pl-room {
+html[data-section="patchlog"] {
   /* Night: indigo bookcloth, lamplit paper, antique brass. */
   --pl-cloth:#17202a;
   --pl-cloth-deep:#0e151d;
@@ -65,13 +66,10 @@
   --pl-line:29px;
   --pl-font:15.5px;
 
-  position:relative; isolation:isolate;
-  min-height:calc(100svh - var(--footer-h));
   background-color:var(--pl-cloth-deep);
-  color:var(--pl-text-1);
 }
 
-[data-theme="day"] .pl-room {
+html[data-section="patchlog"][data-theme="day"] {
   /* Day: cool celadon-sage matte linen, distinct from warm ivory paper. */
   --pl-cloth:#c5cbc0;
   --pl-cloth-deep:#b1b9ad;
@@ -124,42 +122,89 @@
   --pl-root:rgba(16,24,18,.38);
 }
 
-/* ---------- The desk: single-tone bookcloth with a seamless rough weave ---------- */
-.pl-backdrop {
-  position:absolute; inset:0; z-index:-1; pointer-events:none;
+/* ---------- Full-bleed bookcloth background (reaches behind top header & bottom footer) ---------- */
+html[data-section="patchlog"] body {
+  background:var(--pl-cloth-deep);
+}
+html[data-section="patchlog"] .forest-scene { display:none; }
+html[data-section="patchlog"] .bg {
   background:
     radial-gradient(ellipse 86% 74% at 60% 34%, transparent 38%, rgba(0,0,0,.20) 100%),
     repeating-linear-gradient(0deg, var(--pl-weave-light) 0 1px, transparent 1px 3px),
     repeating-linear-gradient(90deg, var(--pl-weave-dark) 0 1px, transparent 1px 4px),
     linear-gradient(168deg, var(--pl-cloth) 0%, var(--pl-cloth-deep) 100%);
+  filter:none;
 }
-.pl-backdrop::before,
-.pl-backdrop::after {
+html[data-section="patchlog"] .bg::before,
+html[data-section="patchlog"] .bg::after {
   content:''; position:absolute; inset:0; pointer-events:none;
 }
-.pl-backdrop::before {
+html[data-section="patchlog"] .bg::before {
   opacity:var(--pl-grain-op);
   mix-blend-mode:multiply;
   background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.72' numOctaves='3' seed='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -1.5 .86'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)'/%3E%3C/svg%3E") 0 0 / 220px 220px repeat;
 }
-.pl-backdrop::after {
+html[data-section="patchlog"] .bg::after {
   opacity:var(--pl-fiber-op);
   mix-blend-mode:overlay;
   background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='260' height='260'%3E%3Cfilter id='f'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.05 .55' numOctaves='2' seed='11' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23f)'/%3E%3C/svg%3E") 0 0 / 260px 260px repeat;
 }
 
-/* ---------- Layout: side-by-side desk, fits cleanly inside a desktop viewport ---------- */
+/* Transparent header & footer so the bookcloth shows cleanly under both bars */
+html[data-section="patchlog"]:not(.menu-open) .site-header,
+html[data-section="patchlog"]:not(.menu-open) .site-header[data-solid="true"],
+html.site-horror[data-section="patchlog"]:not(.menu-open) .site-header[data-solid="true"] {
+  background:transparent;
+  border-bottom-color:transparent;
+  backdrop-filter:none;
+  -webkit-backdrop-filter:none;
+  box-shadow:none;
+}
+html[data-section="patchlog"]:not(.site-horror) .site-header .brand,
+html[data-section="patchlog"]:not(.site-horror) .site-header .nav-link[aria-current="page"],
+html[data-section="patchlog"]:not(.site-horror) .site-header .nav-link:hover,
+html[data-section="patchlog"]:not(.site-horror) .site-header .lang-trigger:hover,
+html[data-section="patchlog"]:not(.site-horror) .site-header .icon-button:hover {
+  color:var(--pl-text-1);
+}
+html[data-section="patchlog"]:not(.site-horror) .site-header .nav-link,
+html[data-section="patchlog"]:not(.site-horror) .site-header .lang-trigger,
+html[data-section="patchlog"]:not(.site-horror) .site-header .icon-button {
+  color:var(--pl-text-2);
+}
+html[data-section="patchlog"]:not(.site-horror) .site-header .nav-link::after {
+  background:var(--pl-foil);
+}
+
+html[data-section="patchlog"] .site-footer,
+html.site-horror[data-section="patchlog"] .site-footer {
+  background:transparent;
+  border-top-color:transparent;
+}
+html[data-section="patchlog"]:not(.site-horror) .site-footer .container { color:var(--pl-text-3); }
+html[data-section="patchlog"]:not(.site-horror) .site-footer .footer-links a { color:var(--pl-text-2); }
+html[data-section="patchlog"]:not(.site-horror) .site-footer .footer-links a:hover { color:var(--pl-text-1); }
+
+/* ---------- Layout: single-viewport reading desk on desktop ---------- */
+.pl-room {
+  position:relative;
+  flex:1 1 auto;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  padding:var(--header-h) var(--gutter) 0;
+  color:var(--pl-text-1);
+}
 .pl-desk {
-  --pl-top-gap:calc(var(--header-h) + clamp(1.15rem, 2.4vh, 1.85rem));
   display:grid;
   grid-template-columns:minmax(20rem, 26rem) minmax(0, 1fr);
   gap:clamp(2rem, 4.5vw, 4.5rem);
   align-items:start;
-  max-width:74rem;
-  margin-inline:auto;
-  padding:var(--pl-top-gap) var(--gutter) clamp(1.75rem, 3.6vh, 2.75rem);
+  width:100%;
+  max-width:72rem;
+  padding-block:clamp(.35rem, 1vh, .95rem);
 }
-.pl-index { display:flex; flex-direction:column; gap:1rem; min-width:0; }
+.pl-index { display:flex; flex-direction:column; gap:clamp(.65rem, 1.3vh, 1rem); min-width:0; }
 
 /* Panels: bookplate frame with double hairline and gilt corner ticks. */
 .pl-titlecard,
@@ -185,19 +230,19 @@
     linear-gradient(var(--pl-foil-soft),var(--pl-foil-soft)) bottom right / 1px 9px no-repeat;
 }
 
-.pl-titlecard { padding:1.05rem 1.4rem; }
+.pl-titlecard { padding:clamp(.72rem, 1.3vh, 1rem) 1.35rem; }
 .pl-title {
   margin:0;
-  font:400 clamp(1.95rem, 2.5vw, 2.35rem)/1.15 var(--pl-serif);
+  font:400 clamp(1.75rem, 2.3vw, 2.25rem)/1.12 var(--pl-serif);
   letter-spacing:.1em; color:var(--pl-text-1);
 }
 html[lang="en"] .pl-title { letter-spacing:-.01em; }
 
 /* ---------- Grove ("目录") ---------- */
-.pl-grove-card { padding:.95rem 1.15rem .9rem; }
-.pl-grove-head { display:flex; align-items:center; justify-content:space-between; gap:1rem; margin-bottom:.45rem; }
+.pl-grove-card { padding:clamp(.72rem, 1.3vh, .95rem) 1.15rem clamp(.68rem, 1.2vh, .88rem); }
+.pl-grove-head { display:flex; align-items:center; justify-content:space-between; gap:1rem; margin-bottom:.4rem; }
 .pl-grove-title {
-  font:400 1.2rem/1.2 var(--pl-serif);
+  font:400 1.15rem/1.2 var(--pl-serif);
   letter-spacing:.16em; color:var(--pl-text-1);
 }
 html[lang="en"] .pl-grove-title { letter-spacing:.06em; }
@@ -216,7 +261,7 @@ html[lang="en"] .pl-grove-title { letter-spacing:.06em; }
 /* Explicit aspect-locked box keeps the SVG and percentage hotspots aligned at every viewport height. */
 .pl-grove {
   position:relative;
-  --pl-grove-h:clamp(20rem, calc(100svh - var(--header-h) - 16.5rem), 30.5rem);
+  --pl-grove-h:clamp(13rem, calc(100svh - var(--header-h) - var(--footer-h) - 13rem), 30.5rem);
   width:min(100%, calc(var(--pl-grove-h) * 400 / 452));
   aspect-ratio:400 / 452;
   margin-inline:auto;
@@ -276,10 +321,10 @@ html[lang="en"] .pl-grove-title { letter-spacing:.06em; }
 .pl-tip-line { font:400 .75rem/1.5 var(--font-log); color:var(--pl-ink); }
 .pl-tip-line:empty { display:none; }
 
-.pl-grove-foot { margin-top:.75rem; }
+.pl-grove-foot { margin-top:.6rem; }
 .pl-grove-actions { display:flex; flex-wrap:wrap; gap:.45rem; }
 .pl-chip {
-  min-height:1.9rem; padding:0 .78rem; border-radius:1rem;
+  min-height:1.85rem; padding:0 .78rem; border-radius:1rem;
   font-size:.72rem; letter-spacing:.05em; color:var(--pl-text-2);
   box-shadow:inset 0 0 0 1px var(--pl-foil-soft);
   transition:color var(--t-fast), background var(--t-fast), box-shadow var(--t-fast);
@@ -292,15 +337,14 @@ html[lang="en"] .pl-grove-title { letter-spacing:.06em; }
 
 /* ---------- Reading column ---------- */
 .pl-reading {
-  position:sticky; top:var(--pl-top-gap);
   display:flex; flex-direction:column; align-items:center; min-width:0;
   scroll-margin-top:calc(var(--header-h) + 1rem);
 }
 .pl-book {
   position:relative;
-  width:min(100%, 33rem, max(20rem, calc((100svh - var(--header-h) - 8.5rem) * .74)));
+  width:min(100%, 33rem, calc((100svh - var(--header-h) - var(--footer-h) - 7rem) * .75));
   aspect-ratio:3 / 4;
-  margin-top:.85rem;
+  margin-top:.9rem;
 }
 .pl-book-frame { position:absolute; inset:0; }
 .pl-book-frame.is-turning { user-select:none; -webkit-user-select:none; }
@@ -316,7 +360,7 @@ html[lang="en"] .pl-grove-title { letter-spacing:.06em; }
     0 32px 58px -22px rgba(0,0,0,.62),
     0 10px 22px -6px rgba(0,0,0,.36);
 }
-[data-theme="day"] .pl-board {
+html[data-theme="day"] .pl-board {
   box-shadow:
     0 1px 0 rgba(255,255,255,.1) inset,
     0 28px 50px -22px rgba(24,34,26,.46),
@@ -380,7 +424,7 @@ html[lang="en"] .pl-grove-title { letter-spacing:.06em; }
     0 0 / var(--pl-gap) 100% round no-repeat;
   filter:drop-shadow(0 1px 1px rgba(0,0,0,.26));
 }
-[data-theme="night"] .pl-coil { filter:drop-shadow(0 1px 1px rgba(0,0,0,.48)) brightness(.88) saturate(.92); }
+html[data-theme="night"] .pl-coil { filter:drop-shadow(0 1px 1px rgba(0,0,0,.48)) brightness(.88) saturate(.92); }
 
 /* ---------- A diary page ---------- */
 .pl-page {
@@ -456,7 +500,7 @@ html[lang="en"] .pl-grove-title { letter-spacing:.06em; }
   position:absolute; inset:0;
   background:url('../../images/patchlog/cover-night.webp') center / cover no-repeat;
 }
-[data-theme="day"] .pl-cover-art { background-image:url('../../images/patchlog/cover-day.webp'); }
+html[data-theme="day"] .pl-cover-art { background-image:url('../../images/patchlog/cover-day.webp'); }
 .pl-cover::after {
   content:''; position:absolute; inset:0; pointer-events:none;
   box-shadow:inset 0 0 0 1px rgba(255,255,255,.08), inset 0 0 0 6px rgba(0,0,0,.06), inset 0 0 44px rgba(0,0,0,.32);
@@ -476,7 +520,7 @@ html[lang="en"] .pl-grove-title { letter-spacing:.06em; }
     inset 0 0 0 5px rgba(37,37,44,.32),
     0 8px 22px rgba(0,0,0,.30);
 }
-[data-theme="day"] .pl-label { top:54%; }
+html[data-theme="day"] .pl-label { top:54%; }
 .pl-label-kicker {
   display:inline-flex; align-items:center; gap:.55rem;
   font:500 .625rem/1 var(--font-body); letter-spacing:.3em; text-indent:.3em; color:#735324;
@@ -511,9 +555,9 @@ html[lang="en"] .pl-label-title { letter-spacing:.03em; text-indent:.03em; }
 }
 
 /* ---------- Turning controls ---------- */
-.pl-turns { display:flex; align-items:center; justify-content:center; gap:1.15rem; margin-top:1.75rem; }
+.pl-turns { display:flex; align-items:center; justify-content:center; gap:1.15rem; margin-top:clamp(1rem, 2vh, 1.5rem); }
 .pl-turn {
-  display:inline-flex; align-items:center; gap:.4rem; min-height:2.35rem; padding:0 .9rem;
+  display:inline-flex; align-items:center; gap:.4rem; min-height:2.3rem; padding:0 .9rem;
   font-size:.8125rem; letter-spacing:.06em; color:var(--pl-text-2); border-radius:1.25rem;
   transition:color var(--t-fast), background var(--t-fast);
 }
@@ -525,23 +569,30 @@ html[lang="en"] .pl-label-title { letter-spacing:.03em; text-indent:.03em; }
 
 /* ---------- Narrow screens: title, diary, then contents ---------- */
 @media (max-width:959px) {
-  .pl-desk { grid-template-columns:minmax(0, 1fr); gap:1.5rem; padding-top:calc(var(--header-h) + 1.35rem); }
+  html[data-section="patchlog"]:not(.menu-open) .site-header,
+  html[data-section="patchlog"]:not(.menu-open) .site-header[data-solid="true"] {
+    background:color-mix(in srgb, var(--pl-cloth) 84%, transparent);
+    backdrop-filter:blur(10px);
+    -webkit-backdrop-filter:blur(10px);
+  }
+  .pl-room { display:block; padding:calc(var(--header-h) + 1.15rem) var(--gutter) 1.5rem; }
+  .pl-desk { grid-template-columns:minmax(0, 1fr); gap:1.5rem; padding-block:0; }
   .pl-index { display:contents; }
   .pl-titlecard { order:1; }
-  .pl-reading { order:2; position:static; }
+  .pl-reading { order:2; }
   .pl-grove-card { order:3; width:100%; max-width:29rem; margin-inline:auto; }
   .pl-grove { --pl-grove-h:29rem; width:100%; }
   .pl-book { width:min(100%, 29rem); aspect-ratio:3 / 4.2; }
-  .pl-title { font-size:2.2rem; }
+  .pl-title { font-size:2.1rem; }
 }
 @media (max-width:520px) {
-  .pl-room { --pl-line:27px; --pl-font:14.5px; --pl-gap:22px; }
+  html[data-section="patchlog"] { --pl-line:27px; --pl-font:14.5px; --pl-gap:22px; }
   .pl-titlecard, .pl-grove-card { padding:1rem .95rem; }
   .pl-page-head { padding:0 1rem .7rem 1rem; }
   .pl-stamp { font-size:.92rem; }
   .pl-ruled { padding:0 1rem 2rem 2.45rem; }
   .pl-page::before { left:1.78rem; }
-  .pl-turns { gap:.35rem; margin-top:1.5rem; }
+  .pl-turns { gap:.35rem; margin-top:1.35rem; }
 }
 
 @media (prefers-reduced-motion:reduce) {
@@ -549,7 +600,7 @@ html[lang="en"] .pl-label-title { letter-spacing:.03em; text-indent:.03em; }
 }
 
 /* ---------- Horror mode keeps the room, in its red palette ---------- */
-html.site-horror .pl-room {
+html.site-horror[data-section="patchlog"] {
   --pl-cloth:#170a10; --pl-cloth-deep:#0b0508;
   --pl-plate-top:#0d0508; --pl-plate-bot:#070204;
   --pl-foil:#c16a70; --pl-halo:#df8388; --pl-foil-soft:rgba(193,106,112,.42); --pl-foil-faint:rgba(193,106,112,.18); --pl-foil-fill:rgba(193,106,112,.14);

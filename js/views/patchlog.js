@@ -42,7 +42,6 @@ export function renderPatchlog(stage, data = null) {
 
   stage.innerHTML = `
     <div class="pl-room" data-status="loading">
-      <div class="pl-backdrop" aria-hidden="true"></div>
       <div class="pl-desk">
         <aside class="pl-index">
           <header class="pl-titlecard"></header>

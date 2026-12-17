@@ -106,7 +106,8 @@ test('patchlog assets, spiral styling, seamless textures and standalone modules 
   assert.match(css, /\.pl-text[\s\S]*?var\(--font-log\)/);
   assert.match(css, /\.pl-coil\b/);
   assert.match(css, /stitchTiles='stitch'/);
-  assert.doesNotMatch(css, /\.pl-backdrop\s*\{[^}]*position:\s*fixed/);
+  assert.match(css, /html\[data-section="patchlog"\] \.bg\b/);
+  assert.match(css, /html\[data-section="patchlog"\] \.site-footer[\s\S]*?background:\s*transparent/);
 
   const view = read('js/views/patchlog.js');
   assert.doesNotMatch(view, /patchlog-archive|patchlog-flight|patchlog-index|components\/reader/);
