@@ -57,19 +57,25 @@
   const plates = {
     sky: null, ridges: null, farForest: null, midForest: null, nearForest: null,
     bank: null, reflection: null, fog: null, grain: null, mottleDark: null, mottleLight: null,
+    snowNight: null, snowDayLight: null, snowDaySoft: null,
   };
-  const themeCache = { dims: '', day: null, night: null };
+  const themeCache = { dims: '', season: '', day: null, night: null };
   const lens = {
     canvas: null, ctx: null, hero: null, size: 224,
-    cx: -200, cy: -200, cr: 0, visible: false,
+    cx: -200, cy: -200, cr: 0, visible: false, season: '',
   };
   const scene = {
     bleed: 48, pw: 1, ph: 1, waterY: 1, lightX: 0, lightY: 0, rBase: 1, breeze: 1,
     reeds: [], clouds: [], shafts: [], fireflies: [], windLines: [], twinkles: [], waterLeaves: [],
-    owl: null, flock: null, flockRng: null, lastDay: null,
+    owl: null, flock: null, flockRng: null, lastDay: null, lastSeason: null,
   };
   let leaves = [];
+  let snow = [];
   const ripples = [];
+
+  function currentSeason() {
+    return root.dataset?.season === 'winter' ? 'winter' : 'default';
+  }
 
   // Fresh organic composition per page visit; identical across Day/Night toggles & resizes.
   const visitSeed = (Math.floor(Math.random() * 0x7fffffff) ^ (Date.now() & 0x7fffffff)) >>> 0;
@@ -122,10 +128,94 @@
   /* ------------------------------------------------------------------ */
   /* Palettes (all mixable colours are hex)                              */
   /* ------------------------------------------------------------------ */
-  function getPalette(day) {
+  function getPalette(day, season = 'default') {
+    if (season === 'winter') {
+      if (day) {
+        return {
+          day: true,
+          winter: true,
+          skyTop: '#c9d7e3', skyMid: '#dde6ee', skyLow: '#eef3f7',
+          discCore: '#fffef9',
+          discGlow1: 'rgba(255, 255, 252, 0.62)', discGlow2: 'rgba(210, 226, 240, 0.28)',
+          discHalo: 'rgba(255, 255, 255, 0.14)',
+          cloudColor: 'rgba(246, 250, 253, 0.62)',
+          starColor: '#ffffff',
+          ridgeFar: '#b2c3d2', ridgeMid: '#859db0', ridgeNear: '#587185', ridgeSnow: '#e9f0f6',
+          farTrunk: '#90a6b8', farBarkHi: '#d4e0ea', farFoliage: '#c6d4e0', farMark: '#7990a3',
+          midTrunkLight: '#f3f6f9', midTrunkMid: '#bccad6', midTrunkShade: '#627a8e',
+          midMark: '#2a3d4e', midRootBark: '#3a4e60', midInnerBark: '#8295a6',
+          nearTrunkLight: '#f9fbfd', nearTrunkMid: '#c6d3de', nearTrunkShade: '#42586b',
+          nearWarmRim: '#ffffff', nearMark: '#1c2b38', nearRootBark: '#273847',
+          nearInnerBark: '#64798b', nearPeelHi: '#ffffff',
+          twigFar: '#5f768a', twigNear: '#2b3e4f',
+          rimeTwig: '#dce8f2',
+          snowLight: '#fafdff', snowMid: '#e1ebf3', snowShade: '#b8cad9',
+          snowRim: 'rgba(255, 255, 255, 0.85)',
+          catkin: '#5b6a78',
+          leafDeep: '#5b6c7a', leafDark: '#7a8a96', leafMid: '#9aa8b4',
+          leafLight: '#c8d4de', leafAccent: '#edf3f8', leafGreen: '#8294a0',
+          lakeTop: '#dbe5ee', lakeDeep: '#c2d2e0', lakeTint: 'rgba(232, 240, 246, 0.34)',
+          iceShelf: 'rgba(244, 249, 253, 0.48)', iceShelfEdge: 'rgba(255, 255, 255, 0.50)',
+          iceCrack: 'rgba(255, 255, 255, 0.28)', iceCrackShadow: 'rgba(66, 94, 118, 0.12)',
+          iceGlaze: 'rgba(236, 244, 250, 0.20)',
+          waterHighlight: '#ffffff', waterRipple: 'rgba(88, 116, 140, 0.20)',
+          waterShoreShadow: 'rgba(42, 62, 80, 0.32)',
+          rockLight: '#5a7082', rockMid: '#435869', rockDark: '#2d3f4f', rockRim: '#a9bed0',
+          mossDark: '#cfdce7', mossLight: '#eff5fa', fungiCap: '#d3dce4', fungiRim: '#f4f8fc',
+          woodFace: '#b6bec4', woodRing: '#7c8994',
+          shoreMist: '#ecf1f5', shoreMistSoft: 'rgba(176, 198, 216, 0.24)',
+          reedColor: '#2e4152', reedHighlight: '#8da6bc', fernColor: '#5c7285',
+          bankRim: 'rgba(255, 255, 255, 0.42)',
+          fogHex: '#dae4ec', fogRgb: '240,246,251', shaftRgb: '248,252,255',
+          birdNear: '#2d4356', birdFar: '#6d8599',
+          grainMode: 'soft-light', grainAlpha: 0.045,
+        };
+      }
+      return {
+        day: false,
+        winter: true,
+        skyTop: '#050911', skyMid: '#0b1625', skyLow: '#16293d',
+        discCore: '#eef4fa',
+        discGlow1: 'rgba(178, 212, 242, 0.34)', discGlow2: 'rgba(118, 162, 204, 0.13)',
+        discHalo: 'rgba(196, 224, 248, 0.065)',
+        cloudColor: 'rgba(32, 56, 82, 0.28)',
+        starColor: '#e4f0fc',
+        ridgeFar: '#122235', ridgeMid: '#0d1a2a', ridgeNear: '#091320', ridgeSnow: '#415c76',
+        farTrunk: '#15273a', farBarkHi: '#34506a', farFoliage: '#283d52', farMark: '#0d1a28',
+        midTrunkLight: '#cbd8e4', midTrunkMid: '#5a7288', midTrunkShade: '#18293b',
+        midMark: '#0b1420', midRootBark: '#0f1b29', midInnerBark: '#35495e',
+        nearTrunkLight: '#e3ecf4', nearTrunkMid: '#6b8399', nearTrunkShade: '#132131',
+        nearWarmRim: '#f4f9ff', nearMark: '#070e17', nearRootBark: '#09121d',
+        nearInnerBark: '#2f4357', nearPeelHi: '#f0f6fc',
+        twigFar: '#1a2c3f', twigNear: '#0e1b29',
+        rimeTwig: '#8aa8c4',
+        snowLight: '#dbe7f3', snowMid: '#8ea8c2', snowShade: '#324a62',
+        snowRim: 'rgba(220, 238, 255, 0.38)',
+        catkin: '#4a6076',
+        leafDeep: '#26384b', leafDark: '#3d5369', leafMid: '#68829a',
+        leafLight: '#9cb5cb', leafAccent: '#d6e5f2', leafGreen: '#4e657a',
+        lakeTop: '#122336', lakeDeep: '#08101a', lakeTint: 'rgba(9, 14, 22, 0.34)',
+        iceShelf: 'rgba(148, 184, 214, 0.12)', iceShelfEdge: 'rgba(192, 220, 246, 0.20)',
+        iceCrack: 'rgba(198, 224, 248, 0.17)', iceCrackShadow: 'rgba(5, 10, 18, 0.30)',
+        iceGlaze: 'rgba(148, 184, 214, 0.07)',
+        waterHighlight: '#d9ecfc', waterRipple: 'rgba(168, 206, 236, 0.24)',
+        waterShoreShadow: 'rgba(4, 8, 14, 0.68)',
+        rockLight: '#182b3e', rockMid: '#101f2e', rockDark: '#09121c', rockRim: '#4a6985',
+        mossDark: '#48627a', mossLight: '#b9cfe3', fungiCap: '#7d8fa0', fungiRim: '#bdcfe0',
+        woodFace: '#5a6a78', woodRing: '#354350',
+        shoreMist: '#090e16', shoreMistSoft: 'rgba(22, 39, 59, 0.62)',
+        reedColor: '#08101a', reedHighlight: '#4a6882', fernColor: '#0d1926',
+        bankRim: 'rgba(164, 200, 232, 0.14)',
+        fogHex: '#172b3f', fogRgb: '48,78,108', shaftRgb: '188,218,246',
+        owlDark: '#09131f', owlShade: '#18293c', owlMid: '#465e75', owlBreast: '#9bb0c4',
+        owlRim: '#e2eef9', owlDisc: '#b7c7d6', owlEye: '#d4b46a', owlEyeHi: '#f4e0a4', owlBeak: '#6a7886',
+        grainMode: 'soft-light', grainAlpha: 0.056,
+      };
+    }
     if (day) {
       return {
         day: true,
+        winter: false,
         skyTop: '#d3dcd1', skyMid: '#e6e8dc', skyLow: '#f4eddd',
         discCore: '#fff9e8',
         discGlow1: 'rgba(255, 241, 204, 0.54)', discGlow2: 'rgba(235, 212, 162, 0.22)',
@@ -157,6 +247,7 @@
     }
     return {
       day: false,
+      winter: false,
       skyTop: '#060c13', skyMid: '#0c1d2a', skyLow: '#193242',
       discCore: '#f6dfaf',
       discGlow1: 'rgba(229, 173, 102, 0.34)', discGlow2: 'rgba(186, 122, 60, 0.12)',
@@ -265,6 +356,30 @@
     lg.putImageData(li, 0, 0);
     plates.mottleDark = dark;
     plates.mottleLight = light;
+  }
+
+  /* Cached soft snow-puff sprites so winter snowfall allocates zero gradients per frame. */
+  function buildSnowSprites() {
+    if (plates.snowNight) return;
+    const makeDot = (rgb, rimRgb = null) => {
+      const s = 20;
+      const c = makeCanvas(s, s);
+      const g = c.getContext('2d');
+      const half = s * 0.5;
+      const grd = g.createRadialGradient(half, half, 0, half, half, half);
+      grd.addColorStop(0, `rgba(${rgb}, 0.96)`);
+      grd.addColorStop(0.42, `rgba(${rgb}, 0.72)`);
+      if (rimRgb) grd.addColorStop(0.72, `rgba(${rimRgb}, 0.24)`);
+      grd.addColorStop(1, `rgba(${rgb}, 0)`);
+      g.fillStyle = grd;
+      g.beginPath();
+      g.arc(half, half, half, 0, TAU);
+      g.fill();
+      return c;
+    };
+    plates.snowNight = makeDot('236,246,255', '172,208,240');
+    plates.snowDayLight = makeDot('255,255,255', '186,206,224');
+    plates.snowDaySoft = makeDot('144,168,190');
   }
 
   function applyInk(g, w, h, darkStrength, lightStrength) {
@@ -488,9 +603,77 @@
    * Airy, feathery botanical Betula pendula foliage spray along a twig skeleton.
    * Zero round puffballs: builds realistic sky-breathing birch foliage from overlapping
    * shadow-layer leaves, fine interior twigs, mid/lit leaf rosettes, and golden tip catches.
+   * In Winter, transforms into delicate hoarfrost-rimmed birch twigs, tiny nestled snow
+   * cushions at twig junctions, and sparse frost-silvered marcescent seed scales.
    */
   function drawLeafSpray(g, anchors, flowDir, spread, pal, rng, lightDir, k, detail, twigColor) {
     resetTransform(g);
+    if (pal.winter) {
+      // 1. Delicate lacy winter birch branchlets with subtle rime-frost upper highlights
+      const shootCount = detail === 2 ? 7 : 4;
+      for (let s = 0; s < shootCount; s++) {
+        const an = anchors[Math.floor(rng() * anchors.length)];
+        const sl = spread * (0.52 + rng() * 0.65);
+        const ex = an.x + flowDir * sl * (0.55 + rng() * 0.55) + (rng() - 0.5) * sl * 0.45;
+        const ey = an.y + (rng() - 0.34) * sl * 0.72;
+        const cx = (an.x + ex) * 0.5;
+        const cy = Math.min(an.y, ey) - sl * 0.16;
+        g.strokeStyle = twigColor;
+        g.globalAlpha = 0.78;
+        g.lineWidth = Math.max(0.45, 0.76 * k);
+        g.beginPath();
+        g.moveTo(an.x, an.y);
+        g.quadraticCurveTo(cx, cy, ex, ey);
+        g.stroke();
+
+        // Thin rime-frost highlight along upper twig face
+        g.strokeStyle = pal.rimeTwig;
+        g.globalAlpha = pal.day ? 0.62 : 0.46;
+        g.lineWidth = Math.max(0.35, 0.56 * k);
+        g.beginPath();
+        g.moveTo(an.x, an.y - 0.55 * k);
+        g.quadraticCurveTo(cx, cy - 0.65 * k, ex, ey - 0.45 * k);
+        g.stroke();
+      }
+
+      // 2. Small organic snow-rime tufts nestled onto twig forks (never chunky snowballs)
+      const tufts = detail === 2 ? 6 : 4;
+      for (let i = 0; i < tufts; i++) {
+        const an = anchors[Math.floor(rng() * anchors.length)];
+        const tx = an.x + (rng() - 0.5) * spread * 0.95;
+        const ty = an.y + (rng() - 0.55) * spread * 0.42;
+        const rx = (2.8 + rng() * 3.8) * k;
+        const ry = rx * (0.36 + rng() * 0.18);
+        g.fillStyle = pal.snowShade;
+        g.globalAlpha = pal.day ? 0.42 : 0.34;
+        g.beginPath();
+        g.ellipse(tx, ty + ry * 0.35, rx * 0.96, ry * 0.85, (rng() - 0.5) * 0.3, 0, TAU);
+        g.fill();
+        g.fillStyle = rng() < 0.65 ? pal.snowLight : pal.snowMid;
+        g.globalAlpha = pal.day ? 0.76 : 0.62;
+        g.beginPath();
+        g.ellipse(tx, ty, rx, ry, (rng() - 0.5) * 0.25, 0, TAU);
+        g.fill();
+      }
+
+      // 3. Sparse clinging frost-silvered winter birch scales / dry catkins (~15% density)
+      const sparse = detail === 2 ? 4 : 2;
+      const baseAngle = flowDir >= 0 ? 0.32 : Math.PI - 0.32;
+      for (let i = 0; i < sparse; i++) {
+        const an = anchors[Math.floor(rng() * anchors.length)];
+        const lx = an.x + (rng() - 0.5) * spread * 1.4;
+        const ly = an.y + (rng() - 0.25) * spread * 0.85;
+        const len = (3.4 + rng() * 2.2) * k;
+        g.fillStyle = rng() < 0.55 ? pal.leafLight : pal.leafMid;
+        g.globalAlpha = 0.58 + rng() * 0.22;
+        leafAt(g, lx, ly, baseAngle + (rng() - 0.5) * 1.1, len, len * 0.46);
+      }
+
+      g.globalAlpha = 1;
+      resetTransform(g);
+      return;
+    }
+
     const total = Math.round((detail === 2 ? 32 : 20) * clamp(spread / 22, 0.65, 1.55));
     const backCount = Math.round(total * 0.42);
     const frontCount = total - backCount;
@@ -582,6 +765,57 @@
     g.moveTo(x, y);
     g.bezierCurveTo(c1x, c1y, c2x, c2y, ex, ey);
     g.stroke();
+
+    if (pal.winter) {
+      // Delicate hoarfrost edge catching winter light along the weeping birch twig
+      g.strokeStyle = pal.rimeTwig;
+      g.globalAlpha = pal.day ? 0.54 : 0.36;
+      g.lineWidth = Math.max(0.32, 0.45 * k);
+      g.beginPath();
+      g.moveTo(x + lightDir * 0.45 * k, y - 0.3 * k);
+      g.bezierCurveTo(c1x + lightDir * 0.45 * k, c1y - 0.3 * k, c2x + lightDir * 0.4 * k, c2y - 0.25 * k, ex + lightDir * 0.25 * k, ey - 0.2 * k);
+      g.stroke();
+
+      // Delicate irregular frosted side-twigs & sparse rime wisps (organic, never uniform beads)
+      const wisps = 2 + Math.floor(rng() * 3);
+      for (let i = 0; i < wisps; i++) {
+        const t = 0.16 + rng() * 0.68;
+        const mt = 1 - t;
+        const px = mt * mt * mt * x + 3 * mt * mt * t * c1x + 3 * mt * t * t * c2x + t * t * t * ex;
+        const py = mt * mt * mt * y + 3 * mt * mt * t * c1y + 3 * mt * t * t * c2y + t * t * t * ey;
+        const side = rng() < 0.5 ? 1 : -1;
+        const wl = (3.8 + rng() * 5.2) * k;
+        g.strokeStyle = twigColor;
+        g.globalAlpha = 0.65;
+        g.lineWidth = Math.max(0.32, 0.48 * k);
+        g.beginPath();
+        g.moveTo(px, py);
+        g.quadraticCurveTo(px + side * wl * 0.55, py + wl * 0.25, px + side * wl, py + wl * 0.72);
+        g.stroke();
+
+        if (rng() < 0.45) {
+          g.fillStyle = pal.snowMid;
+          g.globalAlpha = pal.day ? 0.46 : 0.32;
+          g.beginPath();
+          g.ellipse(px + side * wl * 0.35, py + wl * 0.15, (1.2 + rng() * 1.3) * k, (0.55 + rng() * 0.45) * k, side * 0.4, 0, TAU);
+          g.fill();
+        }
+      }
+      // Subtle overwintering birch catkin tip on ~42% of strands
+      if (rng() < 0.42) {
+        g.fillStyle = pal.catkin;
+        g.globalAlpha = 0.72;
+        withFrame(g, ex, ey, Math.atan2(ey - c2y, ex - c2x), () => {
+          g.beginPath();
+          g.ellipse(2.4 * k, 0, 2.9 * k, 0.85 * k, 0, 0, TAU);
+          g.fill();
+        });
+      }
+      g.globalAlpha = 1;
+      resetTransform(g);
+      return;
+    }
+
     g.globalAlpha = 1;
 
     const n = Math.max(5, Math.round(len / (6.4 * k)));
@@ -915,8 +1149,33 @@
         const h = sp.w * (0.18 + rng() * 0.13);
         g.globalAlpha = 0.76 + rng() * 0.18;
         withFrame(g, sp.x, sp.y, sp.ang, () => drawChevron(g, c.dir * sp.w * 0.12, -h * 0.15, w, h));
+        if (o.pal?.winter) {
+          // Soft snow pocket nestled just above the branch collar
+          g.fillStyle = o.pal.snowLight;
+          g.globalAlpha = o.pal.day ? 0.72 : 0.56;
+          withFrame(g, sp.x, sp.y, sp.ang, () => {
+            g.beginPath();
+            g.ellipse(c.dir * sp.w * 0.24, -h * 0.42, w * 0.34, Math.max(1.0, h * 0.28), -c.dir * 0.18, 0, TAU);
+            g.fill();
+          });
+          g.fillStyle = o.mark;
+        }
       }
       g.globalAlpha = 1;
+    }
+
+    // E. Winter windward/upper-edge snow dusting clinging to leaning trunks
+    if (o.pal?.winter && detail >= 1) {
+      const leanSign = spine[n].x - base.x;
+      if (Math.abs(leanSign) > 10) {
+        const snowOnRight = leanSign < 0; // leaning left exposes right flank upward; leaning right exposes left flank
+        const snowOnLitSide = snowOnRight === litOnRight;
+        const u0 = snowOnLitSide ? 0.84 : -0.02;
+        const u1 = snowOnLitSide ? 1.04 : 0.17;
+        g.globalAlpha = o.pal.day ? 0.58 : 0.42;
+        fillSpineRibbon(g, spine, litOnRight, u0, u1, snowOnLitSide ? o.pal.snowLight : o.pal.snowMid, 0.022, o.seed + 91);
+        g.globalAlpha = 1;
+      }
     }
 
     g.restore();
@@ -936,6 +1195,19 @@
     resetTransform(g);
     g.fillStyle = o.twig;
     const main = taperedCurve(g, [p0, p1, p2, p3], bW, Math.max(0.42, bW * 0.10));
+    if (o.pal?.winter) {
+      // Delicate snow ribbon settling cleanly along the upper ridge of the birch bough
+      g.fillStyle = o.pal.snowLight;
+      g.globalAlpha = o.pal.day ? 0.78 : 0.60;
+      taperedCurve(g, [
+        { x: p0.x + dir * len * 0.05, y: p0.y - bW * 0.42 },
+        { x: p1.x, y: p1.y - bW * 0.38 },
+        { x: p2.x, y: p2.y - bW * 0.24 },
+        { x: p3.x - dir * len * 0.08, y: p3.y - bW * 0.12 },
+      ], Math.max(0.7, bW * 0.42), 0.28, 6);
+      g.globalAlpha = 1;
+      g.fillStyle = o.twig;
+    }
     const sprayAnchors = [pointOn(main, 0.55), pointOn(main, 0.78), p3];
 
     const sec = (detail === 2 ? 2 : 1) + Math.floor(rng() * (detail === 2 ? 3 : 2));
@@ -986,6 +1258,22 @@
     taperedCurve(g, [p0, p1, p2], Math.max(0.75, attach.w * 0.16), 0.35, 5);
     if (o.farFoliage && rng() < 0.72) {
       g.fillStyle = o.farFoliage;
+      if (o.pal?.winter) {
+        // Misty distant hoarfrost crown flecks along bare winter boughs
+        const count = 5 + Math.floor(rng() * 5);
+        for (let i = 0; i < count; i++) {
+          const f = 0.28 + rng() * 0.72;
+          const ax = p0.x + (p2.x - p0.x) * f + (rng() - 0.5) * 14 * k;
+          const ay = p0.y + (p2.y - p0.y) * f + (rng() - 0.55) * 8 * k;
+          g.globalAlpha = 0.18 + rng() * 0.22;
+          g.beginPath();
+          g.ellipse(ax, ay, (3.2 + rng() * 3.0) * k, (1.1 + rng() * 1.0) * k, (rng() - 0.5) * 0.4, 0, TAU);
+          g.fill();
+        }
+        g.globalAlpha = 1;
+        resetTransform(g);
+        return;
+      }
       const count = 9 + Math.floor(rng() * 8);
       for (let i = 0; i < count; i++) {
         const f = 0.35 + rng() * 0.75;
@@ -1086,6 +1374,21 @@
         { x: p1.x, y: p1.y - bW * 0.24 },
         { x: p2.x, y: p2.y - bW * 0.16 },
       ], bW * 0.24, 0.4, 6);
+      if (o.pal?.winter) {
+        // Soft snow pillow resting on top of the owl perch limb (leaving inner talon grip crisp)
+        g.fillStyle = o.pal.snowLight;
+        g.globalAlpha = o.pal.day ? 0.86 : 0.70;
+        taperedCurve(g, [
+          { x: p0.x + pDir * pLen * 0.04, y: p0.y - bW * 0.44 },
+          { x: p0.x + pDir * pLen * 0.22, y: p1.y - bW * 0.42 },
+          { x: p0.x + pDir * pLen * 0.33, y: p1.y - bW * 0.36 },
+        ], bW * 0.34, bW * 0.14, 5);
+        taperedCurve(g, [
+          { x: p0.x + pDir * pLen * 0.56, y: p2.y - bW * 0.34 },
+          { x: p0.x + pDir * pLen * 0.76, y: p2.y - bW * 0.28 },
+          { x: p3.x - pDir * pLen * 0.08, y: p3.y - bW * 0.14 },
+        ], bW * 0.26, 0.4, 5);
+      }
       g.globalAlpha = 1;
       // Outer delicate twig & small autumn leaf tip past the owl seat
       const tipA = pointOn(line, 0.76);
@@ -1166,11 +1469,9 @@
   /* Scenery                                                             */
   /* ------------------------------------------------------------------ */
   /* Distant mountain / boreal woodland ridge with optional tree-crown skyline silhouette. */
-  function drawWoodedRidge(g, w, baseY, amp, seed, color, margin, crownStyle) {
-    g.fillStyle = color;
-    g.beginPath();
-    g.moveTo(-margin, baseY + 420);
+  function drawWoodedRidge(g, w, baseY, amp, seed, color, margin, crownStyle, snowCrest = null, snowAlpha = 0.42) {
     const steps = crownStyle ? 240 : 90;
+    const pts = [];
     for (let i = 0; i <= steps; i++) {
       const x = -margin + ((w + margin * 2) * i) / steps;
       const nx = x / Math.max(1, w);
@@ -1184,11 +1485,31 @@
         const spire = Math.pow(valueNoise1D(nx * 88, seed + 73), 3.2);
         y -= crowns * amp * 0.24 + spire * amp * 0.58;
       }
-      g.lineTo(x, y);
+      pts.push(x, y);
     }
+    g.fillStyle = color;
+    g.beginPath();
+    g.moveTo(-margin, baseY + 420);
+    for (let i = 0; i < pts.length; i += 2) g.lineTo(pts[i], pts[i + 1]);
     g.lineTo(w + margin, baseY + 420);
     g.closePath();
     g.fill();
+
+    if (snowCrest) {
+      // Subtle woodblock snow dusting clinging to boreal ridge crests & spruce tips
+      g.save();
+      g.strokeStyle = snowCrest;
+      g.globalAlpha = snowAlpha;
+      g.lineWidth = crownStyle ? 1.35 : 1.8;
+      g.lineJoin = 'round';
+      g.beginPath();
+      for (let i = 0; i < pts.length; i += 2) {
+        if (i === 0) g.moveTo(pts[i], pts[i + 1] + 0.6);
+        else g.lineTo(pts[i], pts[i + 1] + 0.6);
+      }
+      g.stroke();
+      g.restore();
+    }
   }
 
   function drawStylizedCloud(g, cx, cy, width, height, color) {
@@ -1257,9 +1578,9 @@
     g.bezierCurveTo(cx - w * 0.48, cy - h * (0.8 + rng() * 0.3), cx + w * (0.1 + rng() * 0.2), cy - h * (1.05 + rng() * 0.2), cx + w * 0.5, cy - h * 0.1);
     g.quadraticCurveTo(cx, cy + h * 0.25, cx - w * 0.5, cy);
     g.fill();
-    g.strokeStyle = pal.rockRim;
-    g.globalAlpha = 0.62;
-    g.lineWidth = 0.95;
+    g.strokeStyle = pal.winter ? pal.snowLight : pal.rockRim;
+    g.globalAlpha = pal.winter ? (pal.day ? 0.78 : 0.55) : 0.62;
+    g.lineWidth = pal.winter ? 1.25 : 0.95;
     g.beginPath();
     g.moveTo(cx - w * 0.42, cy - h * 0.5);
     g.quadraticCurveTo(cx - w * 0.2, cy - h * 0.95, cx + w * 0.06, cy - h * 0.92);
@@ -1318,9 +1639,9 @@
     g.restore();
 
     // Rim highlight along lit shoulder
-    g.strokeStyle = pal.rockRim;
-    g.globalAlpha = 0.55;
-    g.lineWidth = 1.1;
+    g.strokeStyle = pal.winter ? pal.snowRim : pal.rockRim;
+    g.globalAlpha = pal.winter ? (pal.day ? 0.85 : 0.64) : 0.55;
+    g.lineWidth = pal.winter ? 1.35 : 1.1;
     g.beginPath();
     g.moveTo(cx - w * 0.44, cy - h * 0.38);
     g.bezierCurveTo(cx - w * 0.36, cy - h * 0.86, cx - w * 0.08, cy - h * 0.96, cx + w * 0.16, cy - h * 0.90);
@@ -1411,9 +1732,12 @@
       g.fill();
     };
     drawMossDrape(0.06, 0.58, pal.mossDark, 0.88, 0.85);
-    drawMossDrape(0.10, 0.52, pal.mossLight, 0.65, 0.55);
+    drawMossDrape(0.10, 0.52, pal.mossLight, pal.winter ? 0.84 : 0.65, pal.winter ? 0.62 : 0.55);
     drawMossDrape(0.62, 0.92, pal.mossDark, 0.82, 0.68);
-    drawMossDrape(0.66, 0.88, pal.mossLight, 0.55, 0.42);
+    drawMossDrape(0.66, 0.88, pal.mossLight, pal.winter ? 0.78 : 0.55, pal.winter ? 0.48 : 0.42);
+    if (pal.winter) {
+      drawMossDrape(0.08, 0.90, pal.snowLight, pal.day ? 0.70 : 0.52, 0.34);
+    }
     g.globalAlpha = 1;
     g.restore();
 
@@ -1524,31 +1848,39 @@
   /* ------------------------------------------------------------------ */
   /* Plate construction                                                  */
   /* ------------------------------------------------------------------ */
-  function buildThemePlates(day) {
+  function buildThemePlates(day, season = currentSeason()) {
     const isMobile = mobileQuery.matches || coarsePointer.matches;
     const dims = `${viewW}x${viewH}@${dpr}:${isMobile ? 'm' : 'w'}`;
     const slot = day ? 'day' : 'night';
-    if (dims === themeCache.dims && themeCache[slot]) return themeCache[slot];
-    if (themeCache.dims && dims !== themeCache.dims && performance.now() - resizeStamp < 180) {
+    if (dims === themeCache.dims && season === themeCache.season && themeCache[slot]) return themeCache[slot];
+    if (themeCache.dims && dims !== themeCache.dims && season === themeCache.season && performance.now() - resizeStamp < 180) {
       return themeCache[slot];
     }
     const t0 = performance.now();
     const dimsChanged = dims !== themeCache.dims;
-    if (dimsChanged) {
+    const seasonChanged = season !== themeCache.season;
+    if (dimsChanged || seasonChanged) {
       themeCache.dims = dims;
+      themeCache.season = season;
       themeCache.day = null;
       themeCache.night = null;
-      scene.owl = null;
-      leaves = [];
+      if (dimsChanged) {
+        scene.owl = null;
+        leaves = [];
+        snow = [];
+      }
+      if (seasonChanged && season === 'winter') {
+        ripples.length = 0;
+      }
     }
     builtDims = dims;
-    builtKey = `${dims}:${day ? 'd' : 'n'}`;
+    builtKey = `${dims}:${season}:${day ? 'd' : 'n'}`;
     const set = {
       sky: null, ridges: null, farForest: null, midForest: null,
       nearForest: null, reflection: null, bank: null, fog: null,
     };
 
-    const pal = getPalette(day);
+    const pal = getPalette(day, season);
     const fogHex = pal.fogHex;
     const bleed = Math.round(Math.max(48, viewW * 0.06));
     const pw = viewW + bleed * 2;
@@ -1561,8 +1893,9 @@
     Object.assign(scene, { bleed, pw, ph, waterY, lightX, lightY, breeze });
     buildMottles();
     buildGrainPattern();
-    const inkDark = day ? 0.28 : 0.42;
-    const inkLight = day ? 0.08 : 0.13;
+    if (pal.winter) buildSnowSprites();
+    const inkDark = pal.winter ? (day ? 0.22 : 0.36) : (day ? 0.28 : 0.42);
+    const inkLight = pal.winter ? (day ? 0.06 : 0.11) : (day ? 0.08 : 0.13);
     const seedA = visitSeed % 997;
 
     /* 1. Sky, soft watercolor moon / sun, stars */
@@ -1580,10 +1913,11 @@
       if (!day) {
         const rng = mulberry32(4411 ^ (visitSeed & 0xff));
         g.fillStyle = pal.starColor;
-        for (let i = 0; i < 48; i++) {
+        const starCount = pal.winter ? 58 : 48;
+        for (let i = 0; i < starCount; i++) {
           const sx = rng() * pw;
           const sy = rng() * waterY * 0.66;
-          g.globalAlpha = 0.10 + rng() * 0.40;
+          g.globalAlpha = (pal.winter ? 0.14 : 0.10) + rng() * (pal.winter ? 0.44 : 0.40);
           const sr = 0.5 + rng() * 0.85;
           g.beginPath();
           g.arc(sx, sy, sr * 0.6, 0, TAU);
@@ -1597,18 +1931,38 @@
       const wideGlow = g.createRadialGradient(lightX, lightY, rBase * 0.6, lightX, lightY, rBase * 8.4);
       wideGlow.addColorStop(0, pal.discGlow1);
       wideGlow.addColorStop(0.36, pal.discGlow2);
-      wideGlow.addColorStop(1, 'rgba(0,0,0,0)');
+      wideGlow.addColorStop(1, pal.winter ? (day ? 'rgba(235,244,252,0)' : 'rgba(118,162,204,0)') : 'rgba(0,0,0,0)');
       g.fillStyle = wideGlow;
       g.fillRect(0, 0, pw, waterY + 40);
 
       const aura = g.createRadialGradient(lightX, lightY, rBase * 0.85, lightX, lightY, rBase * 2.6);
-      aura.addColorStop(0, day ? 'rgba(255,248,225,0.44)' : 'rgba(246,216,158,0.28)');
-      aura.addColorStop(0.6, day ? 'rgba(255,242,208,0.16)' : 'rgba(230,180,112,0.10)');
-      aura.addColorStop(1, 'rgba(0,0,0,0)');
+      if (pal.winter) {
+        aura.addColorStop(0, day ? 'rgba(255,255,255,0.48)' : 'rgba(210,232,252,0.28)');
+        aura.addColorStop(0.6, day ? 'rgba(232,242,252,0.18)' : 'rgba(156,196,232,0.11)');
+        aura.addColorStop(1, day ? 'rgba(232,242,252,0)' : 'rgba(156,196,232,0)');
+      } else {
+        aura.addColorStop(0, day ? 'rgba(255,248,225,0.44)' : 'rgba(246,216,158,0.28)');
+        aura.addColorStop(0.6, day ? 'rgba(255,242,208,0.16)' : 'rgba(230,180,112,0.10)');
+        aura.addColorStop(1, 'rgba(0,0,0,0)');
+      }
       g.fillStyle = aura;
       g.beginPath();
       g.arc(lightX, lightY, rBase * 2.6, 0, TAU);
       g.fill();
+
+      if (pal.winter && pal.discHalo) {
+        // Subtle feathered winter 22-degree ice-crystal atmospheric halo (matching transparent RGB to avoid grey banding)
+        const haloR = rBase * 2.5;
+        const haloZero = day ? 'rgba(255,255,255,0)' : 'rgba(196,224,248,0)';
+        const ring = g.createRadialGradient(lightX, lightY, haloR * 0.74, lightX, lightY, haloR * 1.30);
+        ring.addColorStop(0, haloZero);
+        ring.addColorStop(0.50, pal.discHalo);
+        ring.addColorStop(1, haloZero);
+        g.fillStyle = ring;
+        g.beginPath();
+        g.arc(lightX, lightY, haloR * 1.30, 0, TAU);
+        g.fill();
+      }
 
       g.fillStyle = pal.discCore;
       g.beginPath();
@@ -1621,12 +1975,13 @@
       if (!day) {
         // Soft limb darkening + subtle painterly lunar maria (soft radial washes, never geometric ovals)
         const limb = g.createRadialGradient(lightX - rBase * 0.28, lightY - rBase * 0.30, rBase * 0.14, lightX, lightY, rBase * 1.04);
-        limb.addColorStop(0, 'rgba(255,250,235,0)');
-        limb.addColorStop(0.72, 'rgba(208,166,108,0.10)');
-        limb.addColorStop(1, 'rgba(148,104,56,0.32)');
+        limb.addColorStop(0, pal.winter ? 'rgba(244,250,255,0)' : 'rgba(255,250,235,0)');
+        limb.addColorStop(0.72, pal.winter ? 'rgba(154,186,218,0.10)' : 'rgba(208,166,108,0.10)');
+        limb.addColorStop(1, pal.winter ? 'rgba(98,132,168,0.28)' : 'rgba(148,104,56,0.32)');
         g.fillStyle = limb;
         g.fillRect(lightX - rBase, lightY - rBase, rBase * 2, rBase * 2);
 
+        const mariaRgb = pal.winter ? '116,142,168' : '154,118,74';
         const mr = mulberry32(777);
         for (let i = 0; i < 16; i++) {
           const a = mr() * TAU;
@@ -1635,9 +1990,9 @@
           const my = lightY + Math.sin(a) * d;
           const rad = rBase * (0.14 + mr() * 0.24);
           const mg = g.createRadialGradient(mx, my, 0, mx, my, rad);
-          mg.addColorStop(0, 'rgba(154,118,74,0.13)');
-          mg.addColorStop(0.65, 'rgba(154,118,74,0.06)');
-          mg.addColorStop(1, 'rgba(154,118,74,0)');
+          mg.addColorStop(0, `rgba(${mariaRgb},0.13)`);
+          mg.addColorStop(0.65, `rgba(${mariaRgb},0.06)`);
+          mg.addColorStop(1, `rgba(${mariaRgb},0)`);
           g.fillStyle = mg;
           g.beginPath();
           g.arc(mx, my, rad, 0, TAU);
@@ -1645,8 +2000,8 @@
         }
       } else {
         const bloom = g.createRadialGradient(lightX - rBase * 0.2, lightY - rBase * 0.25, 0, lightX, lightY, rBase);
-        bloom.addColorStop(0, 'rgba(255,255,255,0.48)');
-        bloom.addColorStop(1, 'rgba(255,236,196,0)');
+        bloom.addColorStop(0, 'rgba(255,255,255,0.52)');
+        bloom.addColorStop(1, pal.winter ? 'rgba(222,238,250,0)' : 'rgba(255,236,196,0)');
         g.fillStyle = bloom;
         g.fillRect(lightX - rBase, lightY - rBase, rBase * 2, rBase * 2);
       }
@@ -1689,11 +2044,12 @@
         g.fillStyle = gr;
         g.fillRect(0, y0, pw, y1 - y0);
       };
-      drawWoodedRidge(g, viewW, waterY - ph * 0.155, ph * 0.064, 101 + seedA, pal.ridgeFar, bleed, false);
+      const snowCrest = pal.winter ? pal.ridgeSnow : null;
+      drawWoodedRidge(g, viewW, waterY - ph * 0.155, ph * 0.064, 101 + seedA, pal.ridgeFar, bleed, false, snowCrest, day ? 0.42 : 0.28);
       haze(waterY - ph * 0.17, waterY, day ? 0.44 : 0.34);
-      drawWoodedRidge(g, viewW, waterY - ph * 0.095, ph * 0.050, 211 + seedA, pal.ridgeMid, bleed, true);
+      drawWoodedRidge(g, viewW, waterY - ph * 0.095, ph * 0.050, 211 + seedA, pal.ridgeMid, bleed, true, snowCrest, day ? 0.48 : 0.34);
       haze(waterY - ph * 0.10, waterY, day ? 0.30 : 0.24);
-      drawWoodedRidge(g, viewW, waterY - ph * 0.042, ph * 0.030, 307 + seedA, pal.ridgeNear, bleed, true);
+      drawWoodedRidge(g, viewW, waterY - ph * 0.042, ph * 0.030, 307 + seedA, pal.ridgeNear, bleed, true, snowCrest, day ? 0.54 : 0.38);
       applyInk(g, pw, ph, inkDark * 0.52, inkLight * 0.45);
       set.ridges = c;
     }
@@ -1760,7 +2116,9 @@
       }
       const mist = g.createLinearGradient(0, waterY - ph * 0.24, 0, waterY);
       mist.addColorStop(0, 'rgba(0,0,0,0)');
-      mist.addColorStop(1, day ? 'rgba(238,238,229,0.54)' : 'rgba(20,40,54,0.42)');
+      mist.addColorStop(1, pal.winter
+        ? (day ? 'rgba(236,241,245,0.58)' : 'rgba(22,40,62,0.44)')
+        : (day ? 'rgba(238,238,229,0.54)' : 'rgba(20,40,54,0.42)'));
       g.fillStyle = mist;
       g.fillRect(0, waterY - ph * 0.24, pw, ph * 0.25);
       applyInk(g, pw, ph, inkDark * 0.68, inkLight * 0.55);
@@ -1871,8 +2229,30 @@
       g.closePath();
       g.fill();
 
-      g.strokeStyle = pal.bankRim;
-      g.lineWidth = 1.05;
+      if (pal.winter) {
+        // Snow-blanketed far shoreline shelf resting along the winter lake edge
+        g.fillStyle = pal.snowMid;
+        g.globalAlpha = day ? 0.88 : 0.56;
+        g.beginPath();
+        for (let i = 0; i <= 80; i++) {
+          const sx = (pw * i) / 80;
+          const sy = shoreY(sx);
+          if (i === 0) g.moveTo(sx, sy - 0.5);
+          else g.lineTo(sx, sy - 0.5);
+        }
+        for (let i = 80; i >= 0; i--) {
+          const sx = (pw * i) / 80;
+          const drift = 4.5 + valueNoise1D(sx * 0.015, 613) * 5.5;
+          g.lineTo(sx, Math.min(waterY + 3, shoreY(sx) + drift));
+        }
+        g.closePath();
+        g.fill();
+        g.globalAlpha = 1;
+      }
+
+      g.strokeStyle = pal.winter ? pal.snowLight : pal.bankRim;
+      g.globalAlpha = pal.winter ? (day ? 0.85 : 0.45) : 1;
+      g.lineWidth = pal.winter ? 1.35 : 1.05;
       g.beginPath();
       for (let i = 0; i <= 80; i++) {
         const sx = (pw * i) / 80;
@@ -1880,6 +2260,7 @@
         else g.lineTo(sx, shoreY(sx));
       }
       g.stroke();
+      g.globalAlpha = 1;
 
       g.fillStyle = pal.ridgeNear;
       for (let i = 0; i < (isMobile ? 16 : 34); i++) {
@@ -1969,19 +2350,41 @@
       g.closePath();
       g.fill();
 
-      // Velvety moss cushions inside the peninsula silhouette
+      // Velvety moss cushions (or sculpted snowdrifts in Winter) inside the peninsula silhouette
       g.save();
       traceSpit();
       g.clip();
-      g.fillStyle = pal.mossDark;
-      for (let i = 0; i < (isMobile ? 20 : 44); i++) {
-        g.globalAlpha = 0.45 + rng() * 0.35;
-        organicPatch(g, spitStart + viewW * (0.03 + rng() * 0.27), spitTopY + ph * (0.010 + rng() * 0.040), 5 + rng() * 10, 2 + rng() * 3.5, rng, 6);
-      }
-      g.fillStyle = pal.mossLight;
-      for (let i = 0; i < (isMobile ? 16 : 36); i++) {
-        g.globalAlpha = 0.25 + rng() * 0.32;
-        organicPatch(g, spitStart + viewW * (0.03 + rng() * 0.26), spitTopY + ph * (0.010 + rng() * 0.030), 3 + rng() * 7, 1.5 + rng() * 2.5, rng, 6);
+      if (pal.winter) {
+        // Layered winter snowbank covering the peninsula crest
+        const snowGrad = g.createLinearGradient(0, spitTopY - ph * 0.01, 0, spitTopY + ph * 0.085);
+        snowGrad.addColorStop(0, pal.snowLight);
+        snowGrad.addColorStop(0.52, pal.snowMid);
+        snowGrad.addColorStop(1, pal.snowShade);
+        g.fillStyle = snowGrad;
+        g.globalAlpha = day ? 0.94 : 0.78;
+        g.fillRect(spitStart - 10, spitTopY - ph * 0.02, pw - spitStart + 40, ph * 0.088);
+
+        g.fillStyle = pal.snowLight;
+        for (let i = 0; i < (isMobile ? 14 : 28); i++) {
+          g.globalAlpha = (day ? 0.45 : 0.28) + rng() * 0.30;
+          organicPatch(g, spitStart + viewW * (0.03 + rng() * 0.26), spitTopY + ph * (0.008 + rng() * 0.032), 7 + rng() * 14, 2 + rng() * 4, rng, 6);
+        }
+        g.fillStyle = pal.snowShade;
+        for (let i = 0; i < (isMobile ? 8 : 16); i++) {
+          g.globalAlpha = (day ? 0.22 : 0.30) + rng() * 0.20;
+          organicPatch(g, spitStart + viewW * (0.04 + rng() * 0.25), spitTopY + ph * (0.034 + rng() * 0.032), 8 + rng() * 14, 2 + rng() * 3.5, rng, 6);
+        }
+      } else {
+        g.fillStyle = pal.mossDark;
+        for (let i = 0; i < (isMobile ? 20 : 44); i++) {
+          g.globalAlpha = 0.45 + rng() * 0.35;
+          organicPatch(g, spitStart + viewW * (0.03 + rng() * 0.27), spitTopY + ph * (0.010 + rng() * 0.040), 5 + rng() * 10, 2 + rng() * 3.5, rng, 6);
+        }
+        g.fillStyle = pal.mossLight;
+        for (let i = 0; i < (isMobile ? 16 : 36); i++) {
+          g.globalAlpha = 0.25 + rng() * 0.32;
+          organicPatch(g, spitStart + viewW * (0.03 + rng() * 0.26), spitTopY + ph * (0.010 + rng() * 0.030), 3 + rng() * 7, 1.5 + rng() * 2.5, rng, 6);
+        }
       }
       g.globalAlpha = 1;
       g.restore();
@@ -2024,12 +2427,14 @@
         drawFern(g, fx, fy, (16 + rng() * 16) * k, -Math.PI / 2 + dir * (0.5 + rng() * 0.4), dir * (0.7 + rng() * 0.5), rng);
       }
 
-      // Fallen golden birch leaves nestled into the dark moss
-      for (let i = 0; i < 16; i++) {
-        g.fillStyle = pickLeafColor(pal, rng, -0.1);
-        g.globalAlpha = 0.78;
-        const len = 4.6 + rng() * 4.0;
-        leafAt(g, bleed + viewW * (0.75 + rng() * 0.25), spitTopY + ph * (0.024 + rng() * 0.044), (rng() - 0.5) * 1.4, len, len * 0.54);
+      // Fallen golden birch leaves nestled into the dark moss (omitted under winter snow)
+      if (!pal.winter) {
+        for (let i = 0; i < 16; i++) {
+          g.fillStyle = pickLeafColor(pal, rng, -0.1);
+          g.globalAlpha = 0.78;
+          const len = 4.6 + rng() * 4.0;
+          leafAt(g, bleed + viewW * (0.75 + rng() * 0.25), spitTopY + ph * (0.024 + rng() * 0.044), (rng() - 0.5) * 1.4, len, len * 0.54);
+        }
       }
       g.globalAlpha = 1;
       resetTransform(g);
@@ -2060,7 +2465,7 @@
       g.save();
       g.translate(0, waterY * 0.84);
       g.scale(1, -0.84);
-      g.globalAlpha = day ? 0.72 : 0.78;
+      g.globalAlpha = pal.winter ? (day ? 0.76 : 0.80) : (day ? 0.72 : 0.78);
       g.drawImage(comp, 0, 0, pw, waterY);
       g.restore();
 
@@ -2070,6 +2475,79 @@
       shoreAO.addColorStop(1, 'rgba(0,0,0,0)');
       g.fillStyle = shoreAO;
       g.fillRect(0, 0, pw, 22);
+
+      if (pal.winter) {
+        // Partially frozen glassy winter lake: translucent frost glaze + shore shelf ice + hairline veins
+        const iceRng = mulberry32(visitSeed ^ 0x1CE5);
+        const glaze = g.createLinearGradient(0, 0, 0, reflH);
+        glaze.addColorStop(0, pal.iceGlaze);
+        glaze.addColorStop(0.55, 'rgba(0,0,0,0)');
+        glaze.addColorStop(1, pal.iceGlaze);
+        g.fillStyle = glaze;
+        g.fillRect(0, 0, pw, reflH);
+
+        // Shore-hugging shelf ice along the far waterline and outer coves (leaving a glassy central mirror lead)
+        const shelfDepth = sx => {
+          const u = (sx - bleed) / Math.max(1, viewW);
+          const centerOpen = Math.exp(-(((u - 0.56) / 0.24) ** 2));
+          const leftShelf = Math.max(0, 1 - u / 0.36) ** 1.5 * reflH * 0.44;
+          const rightShelf = Math.max(0, (u - 0.72) / 0.30) ** 1.4 * reflH * 0.38;
+          const base = 10 + (1 - centerOpen) * 18 + leftShelf + rightShelf;
+          const jag = (valueNoise1D(u * 28, (visitSeed ^ 0x41CE) >>> 0) - 0.5) * 14
+            + (valueNoise1D(u * 74, (visitSeed ^ 0x81CE) >>> 0) - 0.5) * 6;
+          return clamp(base + jag, 5, reflH * 0.62);
+        };
+        g.fillStyle = pal.iceShelf;
+        g.beginPath();
+        g.moveTo(0, 0);
+        for (let i = 0; i <= 96; i++) {
+          const sx = (pw * i) / 96;
+          g.lineTo(sx, shelfDepth(sx));
+        }
+        g.lineTo(pw, 0);
+        g.closePath();
+        g.fill();
+
+        // Crisp translucent ice-shelf edge highlight
+        g.strokeStyle = pal.iceShelfEdge;
+        g.lineWidth = 1.05;
+        g.beginPath();
+        for (let i = 0; i <= 96; i++) {
+          const sx = (pw * i) / 96;
+          const sy = shelfDepth(sx);
+          if (i === 0) g.moveTo(sx, sy);
+          else g.lineTo(sx, sy);
+        }
+        g.stroke();
+
+        // Subtle hairline frost pressure cracks across the frozen outer ice sheet
+        const crackCount = isMobile ? 4 : 6;
+        for (let cIdx = 0; cIdx < crackCount; cIdx++) {
+          const onLeft = cIdx % 2 === 0;
+          const startU = onLeft ? (0.04 + iceRng() * 0.30) : (0.68 + iceRng() * 0.28);
+          let cx = bleed + viewW * startU;
+          let cy = 6 + iceRng() * reflH * 0.24;
+          const segs = 4 + Math.floor(iceRng() * 3);
+          const dirX = onLeft ? 1 : -1;
+          const pts = [[cx, cy]];
+          for (let s = 0; s < segs; s++) {
+            cx += dirX * (18 + iceRng() * 34);
+            cy += (4 + iceRng() * 14) * (iceRng() < 0.78 ? 1 : -0.4);
+            pts.push([cx, clamp(cy, 3, reflH * 0.68)]);
+          }
+          g.strokeStyle = pal.iceCrackShadow;
+          g.lineWidth = 0.9;
+          g.beginPath();
+          pts.forEach(([px, py], idx) => (idx === 0 ? g.moveTo(px, py + 0.9) : g.lineTo(px, py + 0.9)));
+          g.stroke();
+
+          g.strokeStyle = pal.iceCrack;
+          g.lineWidth = 0.65;
+          g.beginPath();
+          pts.forEach(([px, py], idx) => (idx === 0 ? g.moveTo(px, py) : g.lineTo(px, py)));
+          g.stroke();
+        }
+      }
 
       const fade = g.createLinearGradient(0, 0, 0, reflH);
       fade.addColorStop(0, 'rgba(0,0,0,0)');
@@ -2111,6 +2589,20 @@
       bankPath(3);
       g.fillStyle = pal.shoreMist;
       g.fill();
+      if (pal.winter) {
+        // Subtle snow-drift ridge contour along the upper foreground snowbank (feathers back into shoreMist)
+        g.save();
+        bankPath(3);
+        g.clip();
+        const mistRgbBank = hexRgb(pal.shoreMist).join(',');
+        const snowRidge = g.createLinearGradient(0, ph - ph * 0.16, 0, ph - 32);
+        snowRidge.addColorStop(0, day ? 'rgba(255,255,255,0.68)' : 'rgba(190,218,244,0.16)');
+        snowRidge.addColorStop(0.55, day ? 'rgba(225,235,243,0.28)' : 'rgba(120,156,192,0.06)');
+        snowRidge.addColorStop(1, `rgba(${mistRgbBank},0)`);
+        g.fillStyle = snowRidge;
+        g.fillRect(0, ph - ph * 0.18, pw, ph * 0.18);
+        g.restore();
+      }
       g.strokeStyle = pal.bankRim;
       g.lineWidth = 0.85;
       g.beginPath();
@@ -2199,13 +2691,36 @@
         front: lr() < 0.5 ? 'leafLight' : 'leafMid',
       }));
     }
+    if (dimsChanged || !snow.length) {
+      const snr = mulberry32(visitSeed ^ 0x540F);
+      const flakeCount = isMobile ? 16 : 28;
+      snow = Array.from({ length: flakeCount }, (_, idx) => {
+        const depth = idx >= Math.round(flakeCount * 0.68)
+          ? (0.68 + snr() * 0.32)
+          : (0.12 + snr() * 0.56);
+        return {
+          x: snr() * viewW,
+          y: snr() * viewH,
+          depth,
+          r: 1.0 + depth * 1.9 + snr() * 0.65,
+          vx: breeze * (4 + snr() * 9) * (0.55 + depth * 0.65),
+          vy: (13 + snr() * 17) * (0.65 + depth * 0.55),
+          swayAmp: 7 + snr() * 12,
+          swayFreq: 0.45 + snr() * 0.65,
+          phase: snr() * TAU,
+          soft: snr() < 0.36,
+        };
+      });
+    }
 
     if (!scene.flockRng) scene.flockRng = mulberry32(visitSeed ^ 0xB18D);
     if (day && !scene.flock) {
       scene.flock = spawnDayFlock(scene.flockRng, isMobile, true);
     }
     scene.lastDay = day;
+    scene.lastSeason = season;
 
+    canvas.dataset.season = season;
     canvas.dataset.buildMs = String(Math.round(performance.now() - t0));
     return set;
   }
@@ -2319,13 +2834,85 @@
     c.restore();
   }
 
+  /* Restrained moonlit ice-diamond mist glints hovering above the winter frozen shore. */
+  function drawIceGlints(c, lakeTopY, px, scrollPx, py) {
+    c.save();
+    c.globalCompositeOperation = 'screen';
+    const t = sceneTime;
+    const count = Math.min(scene.fireflies.length, 9);
+    for (let i = 0; i < count; i++) {
+      const f = scene.fireflies[i];
+      const x = viewW * f.u + Math.sin(t * f.speed * 0.45 + f.phase) * f.r * 0.7 - px * 0.55;
+      const y = scene.waterY + f.v * viewH * 0.85 + Math.cos(t * f.speed * 0.4 + f.phase) * f.r * 0.25 - scrollPx * 0.46 - py * 0.4;
+      const b = Math.pow(Math.max(0, Math.sin(t * f.blink * 0.55 + f.bphase)), 5);
+      if (b < 0.04) continue;
+      const r = 4.5 + b * 4.5;
+      const g = c.createRadialGradient(x, y, 0, x, y, r);
+      g.addColorStop(0, `rgba(222,240,255,${(0.36 * b).toFixed(3)})`);
+      g.addColorStop(0.45, `rgba(174,210,242,${(0.14 * b).toFixed(3)})`);
+      g.addColorStop(1, 'rgba(148,184,214,0)');
+      c.fillStyle = g;
+      c.beginPath();
+      c.arc(x, y, r, 0, TAU);
+      c.fill();
+      c.fillStyle = `rgba(242,250,255,${(0.68 * b).toFixed(3)})`;
+      c.beginPath();
+      c.arc(x, y, 0.9, 0, TAU);
+      c.fill();
+      if (y < lakeTopY) {
+        const ry = lakeTopY + (lakeTopY - y) * 0.82;
+        c.fillStyle = `rgba(198,228,252,${(0.16 * b).toFixed(3)})`;
+        c.beginPath();
+        c.ellipse(x, ry, 2.4, 0.7, 0, 0, TAU);
+        c.fill();
+      }
+    }
+    c.restore();
+  }
+
+  /* Two-depth-plane gentle winter snowfall using pre-rendered soft snow sprites. */
+  function advanceSceneSnow(dt) {
+    if (dt <= 0) return;
+    for (const fl of snow) {
+      fl.x += (fl.vx + Math.sin(sceneTime * fl.swayFreq + fl.phase) * fl.swayAmp) * dt;
+      fl.y += fl.vy * dt;
+      if (fl.y > viewH + 14) {
+        fl.y = -10 - (fl.phase % 1) * 18;
+        fl.x = ((fl.x + viewW * 0.37) % viewW + viewW) % viewW;
+      }
+      if (fl.x < -20) fl.x += viewW + 36;
+      else if (fl.x > viewW + 20) fl.x -= viewW + 36;
+    }
+  }
+
+  function drawSceneSnow(c, px, scrollPx, pal, foreground) {
+    const sprite = pal.day ? plates.snowDayLight : plates.snowNight;
+    const softSprite = pal.day ? plates.snowDaySoft : plates.snowNight;
+    if (!sprite) return;
+    for (const fl of snow) {
+      const isNear = fl.depth >= 0.68;
+      if (isNear !== foreground) continue;
+      const drawX = fl.x - px * (foreground ? 0.86 : 0.32 + fl.depth * 0.38);
+      const drawY = fl.y - scrollPx * (foreground ? 0.74 : 0.30 + fl.depth * 0.36);
+      if (drawY < -16 || drawY > viewH + 16) continue;
+      const size = fl.r * 3.1;
+      const shimmer = 0.74 + 0.26 * Math.sin(sceneTime * 1.1 + fl.phase);
+      const useSoft = pal.day && fl.soft;
+      c.globalAlpha = (foreground ? 0.78 : 0.46 + fl.depth * 0.38) * shimmer * (useSoft ? 0.68 : (pal.day ? 0.94 : 0.88));
+      c.drawImage(useSoft ? softSprite : sprite, drawX - size * 0.5, drawY - size * 0.5, size, size);
+    }
+    c.globalAlpha = 1;
+  }
+
   function drawWindLines(c, lakeTopY, reflH, pal) {
     c.fillStyle = pal.waterHighlight;
+    const speedScale = pal.winter ? 0.42 : 1;
+    const alphaScale = pal.winter ? 0.62 : 1;
     for (const w of scene.windLines) {
       const span = viewW * 1.5;
-      const x = ((w.phase * span + sceneTime * w.speed) % span) - viewW * 0.25;
+      const x = ((w.phase * span + sceneTime * w.speed * speedScale) % span) - viewW * 0.25;
       const y = lakeTopY + 6 + w.v * reflH * 0.8;
-      c.globalAlpha = (pal.day ? 0.20 : 0.065) * w.alpha * (0.6 + 0.4 * Math.sin(sceneTime * 0.5 + w.phase * 6));
+      c.globalAlpha = (pal.day ? 0.20 : 0.065) * alphaScale * w.alpha * (0.6 + 0.4 * Math.sin(sceneTime * 0.5 + w.phase * 6));
       drawWaterShimmer(c, x, y, w.len * viewW * (0.6 + w.v * 0.6), 0.9 + w.v * 1.3);
     }
     c.globalAlpha = 1;
@@ -2656,8 +3243,10 @@
       if (blinkClose < 0.92) {
         const open = 1 - blinkClose;
         const halo = c.createRadialGradient(ex, eyeY, eyeR * 0.3, ex, eyeY, eyeR * 2.5);
-        halo.addColorStop(0, `rgba(223, 160, 70, ${0.22 * open})`);
-        halo.addColorStop(1, 'rgba(223, 160, 70, 0)');
+        halo.addColorStop(0, pal.winter
+          ? `rgba(212, 180, 106, ${0.18 * open})`
+          : `rgba(223, 160, 70, ${0.22 * open})`);
+        halo.addColorStop(1, pal.winter ? 'rgba(212, 180, 106, 0)' : 'rgba(223, 160, 70, 0)');
         c.fillStyle = halo;
         c.beginPath();
         c.arc(ex, eyeY, eyeR * 2.5, 0, TAU);
@@ -2922,60 +3511,67 @@
     drawShafts(target, scene.lightX + skyX, scene.lightY + skyY, lakeTopY, pal);
     if (day) updateAndDrawDayFlock(target, advanceCreature ? dt : 0, px, py, scrollPx, pal, isMobile);
 
-    // Silky mirror lake: 120 displaced slices on desktop, 60 on mobile
+    // Silky mirror lake (or calmer partially frozen winter pond): 120 slices desktop, 60 mobile
     const reflH = ph - waterY + 24;
     const sliceCount = isMobile ? 60 : 120;
     const sliceH = reflH / sliceCount;
+    const lakeSpeed = pal.winter ? 0.55 : 1;
     for (let s = 0; s < sliceCount; s++) {
       const sy = s * sliceH;
       const frac = s / sliceCount;
-      const nWave = Math.sin(frac * 15 - sceneTime * 1.2 + Math.sin(frac * 8 + sceneTime * 0.4) * 1.4)
-        + 0.38 * Math.sin(frac * 29 + sceneTime * 0.82);
-      const wave = nWave * (0.5 + frac * 4.2);
+      const tLake = sceneTime * lakeSpeed;
+      const nWave = Math.sin(frac * 15 - tLake * 1.2 + Math.sin(frac * 8 + tLake * 0.4) * 1.4)
+        + 0.38 * Math.sin(frac * 29 + tLake * 0.82);
+      const damp = pal.winter ? (frac < 0.16 ? 0.06 : 0.22) : 1;
+      const wave = nWave * (0.5 + frac * 4.2) * damp;
       target.drawImage(set.reflection, 0, sy * dpr, pw * dpr, (sliceH + 0.8) * dpr,
         -bleed - px * 0.48 + wave, lakeTopY + sy, pw, sliceH + 0.8);
     }
     drawWindLines(target, lakeTopY, reflH, pal);
-    drawFloatingLeaves(target, lakeTopY, reflH, px, pal);
+    if (!pal.winter) drawFloatingLeaves(target, lakeTopY, reflH, px, pal);
 
-    // Broken moon / sun water glints
+    // Broken moon / sun water glints (calmer icy sheen in winter)
     const shimmerX = viewW * (isMobile ? 0.72 : 0.71) - px * 0.14;
+    const glintRate = pal.winter ? 0.45 : 1;
+    const glintSway = pal.winter ? 0.35 : 1;
     target.fillStyle = pal.waterHighlight;
     for (let i = 0; i < 12; i++) {
       const f = (i + 0.5) / 12;
       const gy = lakeTopY + 8 + f * f * (reflH * 0.72);
-      const gw = (22 + f * 44) * (0.62 + 0.38 * Math.sin(sceneTime * 1.2 + i * 2.3));
-      const gx = shimmerX + Math.sin(sceneTime * 0.85 + i * 1.9) * (5 + f * 12);
-      target.globalAlpha = (1 - f * 0.74) * (0.22 + 0.18 * Math.sin(sceneTime * 1.7 + i * 2.9));
-      drawWaterShimmer(target, gx, gy, gw, 1.6 + f * 1.5);
+      const gw = (22 + f * 44) * (0.62 + 0.38 * Math.sin(sceneTime * 1.2 * glintRate + i * 2.3));
+      const gx = shimmerX + Math.sin(sceneTime * 0.85 * glintRate + i * 1.9) * (5 + f * 12) * glintSway;
+      target.globalAlpha = (1 - f * 0.74) * (0.22 + 0.18 * Math.sin(sceneTime * 1.7 * glintRate + i * 2.9)) * (pal.winter ? 0.76 : 1);
+      drawWaterShimmer(target, gx, gy, gw, (1.6 + f * 1.5) * (pal.winter ? 0.85 : 1));
     }
     target.globalAlpha = 1;
 
-    // Leaf-impact ripples
-    for (let i = ripples.length - 1; i >= 0; i--) {
-      const r = ripples[i];
-      if (advanceMain) {
-        r.age += dt;
-        if (r.age >= r.life) { ripples.splice(i, 1); continue; }
-      }
-      const p = clamp(r.age / r.life, 0, 1);
-      const rx = 5 + p * 42;
-      target.strokeStyle = pal.waterRipple;
-      target.lineWidth = 1.0;
-      target.globalAlpha = (1 - p) * (1 - p) * 0.86;
-      target.beginPath();
-      target.ellipse(r.x - px * 0.48, lakeTopY + r.ry, rx, rx * 0.21, 0, 0, TAU);
-      target.stroke();
-      if (p > 0.18) {
-        const p2 = (p - 0.18) / 0.82;
-        const r2 = 3 + p2 * 28;
-        target.globalAlpha = (1 - p2) * (1 - p2) * 0.42;
+    // Leaf-impact ripples (omitted over the frozen winter pond)
+    if (!pal.winter) {
+      for (let i = ripples.length - 1; i >= 0; i--) {
+        const r = ripples[i];
+        if (advanceMain) {
+          r.age += dt;
+          if (r.age >= r.life) { ripples.splice(i, 1); continue; }
+        }
+        const p = clamp(r.age / r.life, 0, 1);
+        const rx = 5 + p * 42;
+        target.strokeStyle = pal.waterRipple;
+        target.lineWidth = 1.0;
+        target.globalAlpha = (1 - p) * (1 - p) * 0.86;
         target.beginPath();
-        target.ellipse(r.x - px * 0.48, lakeTopY + r.ry, r2, r2 * 0.21, 0, 0, TAU);
+        target.ellipse(r.x - px * 0.48, lakeTopY + r.ry, rx, rx * 0.21, 0, 0, TAU);
         target.stroke();
+        if (p > 0.18) {
+          const p2 = (p - 0.18) / 0.82;
+          const r2 = 3 + p2 * 28;
+          target.globalAlpha = (1 - p2) * (1 - p2) * 0.42;
+          target.beginPath();
+          target.ellipse(r.x - px * 0.48, lakeTopY + r.ry, r2, r2 * 0.21, 0, 0, TAU);
+          target.stroke();
+        }
       }
+      target.globalAlpha = 1;
     }
-    target.globalAlpha = 1;
 
     const midX = -bleed - px * 0.54;
     const midY = -scrollPx * 0.44 - py * 0.38;
@@ -2984,46 +3580,54 @@
 
     drawFog(target, set.fog, -bleed - px * 0.6, lakeTopY - fogH * 0.42, pw, fogH * 0.7, -sceneTime * (isMobile ? 3 : 4) + pw * 0.37, day ? 0.48 : 0.38);
 
-    if (!day) drawFireflies(target, lakeTopY, px, scrollPx, py);
-
-    // Tumbling autumn birch leaves (sunlit face / russet underside + midrib)
-    for (const leaf of leaves) {
-      if (advanceMain) {
-        leaf.x += (leaf.vx + Math.sin(sceneTime * 0.85 + leaf.phase) * 10) * dt;
-        leaf.y += leaf.vy * dt;
-      }
-      const drawX = leaf.x - px * (0.35 + leaf.depth * 0.45);
-      const drawY = leaf.y - scrollPx * (0.35 + leaf.depth * 0.4);
-      const waterContact = lakeTopY + 12 + leaf.depth * (reflH * 0.36);
-      if (advanceMain && drawY >= waterContact) {
-        if (ripples.length < 8 && drawX > viewW * 0.18 && drawX < viewW * 0.96) {
-          ripples.push({ x: leaf.x, ry: Math.max(8, waterContact - lakeTopY), age: 0, life: 2.8 });
-        }
-        leaf.y = -14 - Math.random() * 44;
-        leaf.x = viewW * (0.32 + Math.random() * 0.72);
-        continue;
-      }
-      if (advanceMain && leaf.x < -30) leaf.x = viewW + 24;
-      const tumble = Math.cos(sceneTime * leaf.tumbleSpeed + leaf.phase);
-      const frontFace = tumble >= 0;
-      target.save();
-      target.translate(drawX, drawY);
-      target.rotate(Math.sin(sceneTime * 1.4 + leaf.phase) * 0.75 + sceneTime * leaf.spin * 0.35);
-      target.scale(1, Math.max(0.22, Math.abs(tumble)));
-      target.globalAlpha = 0.82 + leaf.depth * 0.18;
-      target.fillStyle = frontFace ? pal[leaf.front] : pal.leafDark;
-      traceBirchLeaf(target, leaf.len, leaf.len * 0.56);
-      target.fill();
-      target.strokeStyle = frontFace ? pal.leafDark : pal.leafMid;
-      target.globalAlpha *= 0.52;
-      target.lineWidth = 0.55;
-      target.beginPath();
-      target.moveTo(-leaf.len * 0.60, leaf.len * 0.03);
-      target.lineTo(leaf.len * 0.46, 0);
-      target.stroke();
-      target.restore();
+    if (!day) {
+      if (pal.winter) drawIceGlints(target, lakeTopY, px, scrollPx, py);
+      else drawFireflies(target, lakeTopY, px, scrollPx, py);
     }
-    target.globalAlpha = 1;
+
+    if (pal.winter) {
+      if (advanceMain) advanceSceneSnow(dt);
+      drawSceneSnow(target, px, scrollPx, pal, false);
+    } else {
+      // Tumbling autumn birch leaves (sunlit face / russet underside + midrib)
+      for (const leaf of leaves) {
+        if (advanceMain) {
+          leaf.x += (leaf.vx + Math.sin(sceneTime * 0.85 + leaf.phase) * 10) * dt;
+          leaf.y += leaf.vy * dt;
+        }
+        const drawX = leaf.x - px * (0.35 + leaf.depth * 0.45);
+        const drawY = leaf.y - scrollPx * (0.35 + leaf.depth * 0.4);
+        const waterContact = lakeTopY + 12 + leaf.depth * (reflH * 0.36);
+        if (advanceMain && drawY >= waterContact) {
+          if (ripples.length < 8 && drawX > viewW * 0.18 && drawX < viewW * 0.96) {
+            ripples.push({ x: leaf.x, ry: Math.max(8, waterContact - lakeTopY), age: 0, life: 2.8 });
+          }
+          leaf.y = -14 - Math.random() * 44;
+          leaf.x = viewW * (0.32 + Math.random() * 0.72);
+          continue;
+        }
+        if (advanceMain && leaf.x < -30) leaf.x = viewW + 24;
+        const tumble = Math.cos(sceneTime * leaf.tumbleSpeed + leaf.phase);
+        const frontFace = tumble >= 0;
+        target.save();
+        target.translate(drawX, drawY);
+        target.rotate(Math.sin(sceneTime * 1.4 + leaf.phase) * 0.75 + sceneTime * leaf.spin * 0.35);
+        target.scale(1, Math.max(0.22, Math.abs(tumble)));
+        target.globalAlpha = 0.82 + leaf.depth * 0.18;
+        target.fillStyle = frontFace ? pal[leaf.front] : pal.leafDark;
+        traceBirchLeaf(target, leaf.len, leaf.len * 0.56);
+        target.fill();
+        target.strokeStyle = frontFace ? pal.leafDark : pal.leafMid;
+        target.globalAlpha *= 0.52;
+        target.lineWidth = 0.55;
+        target.beginPath();
+        target.moveTo(-leaf.len * 0.60, leaf.len * 0.03);
+        target.lineTo(leaf.len * 0.46, 0);
+        target.stroke();
+        target.restore();
+      }
+      target.globalAlpha = 1;
+    }
 
     target.drawImage(set.nearForest, -bleed - px * 0.82, -scrollPx * 0.68 - py * 0.62, pw, ph);
 
@@ -3036,7 +3640,7 @@
       target.fillRect(0, Math.floor(bankBottom) - 2, viewW, ph - Math.floor(bankBottom) + 4);
     }
     for (const reed of scene.reeds) {
-      const sway = Math.sin(sceneTime * reed.speed + reed.phase) * 5.0;
+      const sway = Math.sin(sceneTime * reed.speed + reed.phase) * (pal.winter ? 3.8 : 5.0);
       const rx = reed.x + bankX;
       const ry = reed.baseY + bankY + 5;
       const tipX = rx + reed.curve + sway;
@@ -3058,8 +3662,18 @@
         target.beginPath();
         target.ellipse(0, 0, 1.35, 5.0, 0, 0, TAU);
         target.fill();
+        if (pal.winter) {
+          target.fillStyle = pal.snowRim;
+          target.beginPath();
+          target.ellipse(-0.4, -1.2, 0.7, 3.2, 0, 0, TAU);
+          target.fill();
+        }
         target.restore();
       }
+    }
+
+    if (pal.winter) {
+      drawSceneSnow(target, px, scrollPx, pal, true);
     }
 
     if (plates.grain) {
@@ -3077,8 +3691,9 @@
     if (!lens.canvas || !lens.ctx || !lens.hero || !lens.hero.isConnected) return;
     if (!lens.visible || lens.cr <= 0.35 || coverIsBanner || !canRender() || !ctx) return;
 
+    const season = lens.season === 'winter' ? 'winter' : (lens.season === 'default' ? 'default' : currentSeason());
     const oppDay = root.dataset.theme !== 'day';
-    const oppSet = buildThemePlates(oppDay);
+    const oppSet = buildThemePlates(oppDay, season);
     if (!oppSet?.sky) return;
 
     const isMobile = mobileQuery.matches || coarsePointer.matches;
@@ -3109,23 +3724,35 @@
     lc.arc(lens.cx - ox, lens.cy - oy, lens.cr + 1.5, 0, TAU);
     lc.clip();
     lc.setTransform(dpr, 0, 0, dpr, -(rect.left + ox) * dpr, -(rect.top + oy) * dpr);
-    renderHeroPass(lc, oppSet, getPalette(oppDay), oppDay, isMobile, px, py, scrollPx, {
+    renderHeroPass(lc, oppSet, getPalette(oppDay, season), oppDay, isMobile, px, py, scrollPx, {
       advanceMain: false,
       advanceCreature: dt > 0,
       dt,
     });
+    if (season === 'winter') {
+      // Whisper-thin frosted-glass rim along the circular winter Day <-> Night portal edge
+      lc.setTransform(dpr, 0, 0, dpr, 0, 0);
+      lc.globalCompositeOperation = 'source-over';
+      lc.globalAlpha = 1;
+      lc.strokeStyle = oppDay ? 'rgba(255, 255, 255, 0.58)' : 'rgba(186, 218, 246, 0.36)';
+      lc.lineWidth = 1.15;
+      lc.beginPath();
+      lc.arc(lens.cx - ox, lens.cy - oy, Math.max(0.5, lens.cr - 0.6), 0, TAU);
+      lc.stroke();
+    }
     lc.restore();
   }
 
   function drawFrame(dt) {
     if (!ctx || failed) return;
     const day = root.dataset.theme === 'day';
-    const activeSet = buildThemePlates(day);
+    const season = currentSeason();
+    const activeSet = buildThemePlates(day, season);
     if (!activeSet?.sky) return;
     Object.assign(plates, activeSet);
     sceneTime += dt;
 
-    const pal = getPalette(day);
+    const pal = getPalette(day, season);
     const isMobile = mobileQuery.matches || coarsePointer.matches;
     const allowParallax = !isMobile && !coverIsBanner;
 
@@ -3292,8 +3919,9 @@
   canvas.hidden = true;
 
   new MutationObserver(() => {
+    lens.season = '';
     synchronize({ paintNow: true });
-  }).observe(root, { attributes: true, attributeFilter: ['data-theme', 'data-section'] });
+  }).observe(root, { attributes: true, attributeFilter: ['data-theme', 'data-season', 'data-section'] });
 
   /* Bridge for the hero circular Day <-> Night cursor lens. Allocates nothing while inactive or in site-horror. */
   globalThis.EytleForestLens = {
@@ -3305,12 +3933,14 @@
       lens.size = size;
       lens.visible = false;
       lens.cr = 0;
+      lens.season = '';
     },
-    update({ cx, cy, cr, visible }) {
+    update({ cx, cy, cr, visible, season }) {
       lens.cx = cx;
       lens.cy = cy;
       lens.cr = cr;
       lens.visible = Boolean(visible);
+      if (season !== undefined) lens.season = season === 'winter' ? 'winter' : 'default';
       if (lens.visible && lens.cr > 0.35 && canRender() && !coverIsBanner) {
         if (!lens.ctx && lens.canvas) {
           try { lens.ctx = lens.canvas.getContext('2d', { alpha: false }); } catch { lens.ctx = null; }
@@ -3325,6 +3955,7 @@
         lens.hero = null;
         lens.visible = false;
         lens.cr = 0;
+        lens.season = '';
       }
     },
   };
