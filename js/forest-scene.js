@@ -608,14 +608,17 @@
    */
   function drawLeafSpray(g, anchors, flowDir, spread, pal, rng, lightDir, k, detail, twigColor) {
     resetTransform(g);
+    // Fork a dedicated sub-PRNG so winter vs default foliage consumes the exact same
+    // parent rng count (1 call), keeping every downstream tree position identical across modes.
+    const sprayRng = mulberry32((rng() * 0x100000000) >>> 0);
     if (pal.winter) {
       // 1. Delicate lacy winter birch branchlets with subtle rime-frost upper highlights
       const shootCount = detail === 2 ? 7 : 4;
       for (let s = 0; s < shootCount; s++) {
-        const an = anchors[Math.floor(rng() * anchors.length)];
-        const sl = spread * (0.52 + rng() * 0.65);
-        const ex = an.x + flowDir * sl * (0.55 + rng() * 0.55) + (rng() - 0.5) * sl * 0.45;
-        const ey = an.y + (rng() - 0.34) * sl * 0.72;
+        const an = anchors[Math.floor(sprayRng() * anchors.length)];
+        const sl = spread * (0.52 + sprayRng() * 0.65);
+        const ex = an.x + flowDir * sl * (0.55 + sprayRng() * 0.55) + (sprayRng() - 0.5) * sl * 0.45;
+        const ey = an.y + (sprayRng() - 0.34) * sl * 0.72;
         const cx = (an.x + ex) * 0.5;
         const cy = Math.min(an.y, ey) - sl * 0.16;
         g.strokeStyle = twigColor;
@@ -639,20 +642,20 @@
       // 2. Small organic snow-rime tufts nestled onto twig forks (never chunky snowballs)
       const tufts = detail === 2 ? 6 : 4;
       for (let i = 0; i < tufts; i++) {
-        const an = anchors[Math.floor(rng() * anchors.length)];
-        const tx = an.x + (rng() - 0.5) * spread * 0.95;
-        const ty = an.y + (rng() - 0.55) * spread * 0.42;
-        const rx = (2.8 + rng() * 3.8) * k;
-        const ry = rx * (0.36 + rng() * 0.18);
+        const an = anchors[Math.floor(sprayRng() * anchors.length)];
+        const tx = an.x + (sprayRng() - 0.5) * spread * 0.95;
+        const ty = an.y + (sprayRng() - 0.55) * spread * 0.42;
+        const rx = (2.8 + sprayRng() * 3.8) * k;
+        const ry = rx * (0.36 + sprayRng() * 0.18);
         g.fillStyle = pal.snowShade;
         g.globalAlpha = pal.day ? 0.42 : 0.34;
         g.beginPath();
-        g.ellipse(tx, ty + ry * 0.35, rx * 0.96, ry * 0.85, (rng() - 0.5) * 0.3, 0, TAU);
+        g.ellipse(tx, ty + ry * 0.35, rx * 0.96, ry * 0.85, (sprayRng() - 0.5) * 0.3, 0, TAU);
         g.fill();
-        g.fillStyle = rng() < 0.65 ? pal.snowLight : pal.snowMid;
+        g.fillStyle = sprayRng() < 0.65 ? pal.snowLight : pal.snowMid;
         g.globalAlpha = pal.day ? 0.76 : 0.62;
         g.beginPath();
-        g.ellipse(tx, ty, rx, ry, (rng() - 0.5) * 0.25, 0, TAU);
+        g.ellipse(tx, ty, rx, ry, (sprayRng() - 0.5) * 0.25, 0, TAU);
         g.fill();
       }
 
@@ -660,13 +663,13 @@
       const sparse = detail === 2 ? 4 : 2;
       const baseAngle = flowDir >= 0 ? 0.32 : Math.PI - 0.32;
       for (let i = 0; i < sparse; i++) {
-        const an = anchors[Math.floor(rng() * anchors.length)];
-        const lx = an.x + (rng() - 0.5) * spread * 1.4;
-        const ly = an.y + (rng() - 0.25) * spread * 0.85;
-        const len = (3.4 + rng() * 2.2) * k;
-        g.fillStyle = rng() < 0.55 ? pal.leafLight : pal.leafMid;
-        g.globalAlpha = 0.58 + rng() * 0.22;
-        leafAt(g, lx, ly, baseAngle + (rng() - 0.5) * 1.1, len, len * 0.46);
+        const an = anchors[Math.floor(sprayRng() * anchors.length)];
+        const lx = an.x + (sprayRng() - 0.5) * spread * 1.4;
+        const ly = an.y + (sprayRng() - 0.25) * spread * 0.85;
+        const len = (3.4 + sprayRng() * 2.2) * k;
+        g.fillStyle = sprayRng() < 0.55 ? pal.leafLight : pal.leafMid;
+        g.globalAlpha = 0.58 + sprayRng() * 0.22;
+        leafAt(g, lx, ly, baseAngle + (sprayRng() - 0.5) * 1.1, len, len * 0.46);
       }
 
       g.globalAlpha = 1;
@@ -681,16 +684,16 @@
 
     // 1. Back / shadowed leaves behind twigs (larger, deeper amber-russet, creates leafy volume with air gaps)
     for (let i = 0; i < backCount; i++) {
-      const an = anchors[Math.floor(rng() * anchors.length)];
-      const dx = (rng() + rng() - 1) * spread * 1.15;
-      const dy = (rng() + rng() - 1) * spread * 0.58 + spread * 0.12;
+      const an = anchors[Math.floor(sprayRng() * anchors.length)];
+      const dx = (sprayRng() + sprayRng() - 1) * spread * 1.15;
+      const dy = (sprayRng() + sprayRng() - 1) * spread * 0.58 + spread * 0.12;
       const x = an.x + dx;
       const y = an.y + dy;
-      const len = (5.4 + rng() * 4.4) * k;
-      const ang = baseAngle + (rng() - 0.5) * 1.35 + (dy > 0 ? 0.35 * flowDir : -0.15 * flowDir);
-      g.fillStyle = rng() < 0.48 ? pal.leafDeep : pal.leafDark;
-      g.globalAlpha = 0.78 + rng() * 0.20;
-      leafAt(g, x, y, ang, len, len * (0.48 + rng() * 0.14));
+      const len = (5.4 + sprayRng() * 4.4) * k;
+      const ang = baseAngle + (sprayRng() - 0.5) * 1.35 + (dy > 0 ? 0.35 * flowDir : -0.15 * flowDir);
+      g.fillStyle = sprayRng() < 0.48 ? pal.leafDeep : pal.leafDark;
+      g.globalAlpha = 0.78 + sprayRng() * 0.20;
+      leafAt(g, x, y, ang, len, len * (0.48 + sprayRng() * 0.14));
     }
 
     // 2. Delicate interior twiglets weaving between back and front foliage layers
@@ -700,10 +703,10 @@
     g.lineWidth = Math.max(0.45, 0.75 * k);
     const shootCount = detail === 2 ? 4 : 2;
     for (let s = 0; s < shootCount; s++) {
-      const an = anchors[Math.floor(rng() * anchors.length)];
-      const sl = spread * (0.45 + rng() * 0.55);
-      const ex = an.x + flowDir * sl * (0.6 + rng() * 0.5) + (rng() - 0.5) * sl * 0.4;
-      const ey = an.y + (rng() - 0.25) * sl * 0.7;
+      const an = anchors[Math.floor(sprayRng() * anchors.length)];
+      const sl = spread * (0.45 + sprayRng() * 0.55);
+      const ex = an.x + flowDir * sl * (0.6 + sprayRng() * 0.5) + (sprayRng() - 0.5) * sl * 0.4;
+      const ey = an.y + (sprayRng() - 0.25) * sl * 0.7;
       g.beginPath();
       g.moveTo(an.x, an.y);
       g.quadraticCurveTo((an.x + ex) * 0.5, Math.min(an.y, ey) - sl * 0.16, ex, ey);
@@ -713,21 +716,21 @@
     // 3. Front mid/sunlit botanical leaf rosettes (2–3 leaves fanning from twig nodes)
     let placed = 0;
     while (placed < frontCount) {
-      const an = anchors[Math.floor(rng() * anchors.length)];
-      const dx = (rng() + rng() - 1) * spread * 1.05;
-      const dy = (rng() + rng() - 1) * spread * 0.54;
+      const an = anchors[Math.floor(sprayRng() * anchors.length)];
+      const dx = (sprayRng() + sprayRng() - 1) * spread * 1.05;
+      const dy = (sprayRng() + sprayRng() - 1) * spread * 0.54;
       const nx = an.x + dx;
       const ny = an.y + dy;
-      const rosette = Math.min(frontCount - placed, 1 + Math.floor(rng() * 3));
+      const rosette = Math.min(frontCount - placed, 1 + Math.floor(sprayRng() * 3));
       const lightBias = (dx / Math.max(1, spread)) * lightDir * 0.65 - (dy / Math.max(1, spread)) * 0.65;
       for (let r = 0; r < rosette; r++) {
-        const len = (4.6 + rng() * 3.8) * k;
-        const jitterA = baseAngle + (r - (rosette - 1) * 0.5) * 0.65 + (rng() - 0.5) * 0.7;
-        const col = pickLeafColor(pal, rng, lightBias);
+        const len = (4.6 + sprayRng() * 3.8) * k;
+        const jitterA = baseAngle + (r - (rosette - 1) * 0.5) * 0.65 + (sprayRng() - 0.5) * 0.7;
+        const col = pickLeafColor(pal, sprayRng, lightBias);
         g.fillStyle = col;
-        g.globalAlpha = 0.88 + rng() * 0.12;
+        g.globalAlpha = 0.88 + sprayRng() * 0.12;
         const vein = detail === 2 && (col === pal.leafLight || col === pal.leafAccent) ? pal.leafDark : null;
-        leafAt(g, nx + (rng() - 0.5) * 3.5 * k, ny + (rng() - 0.5) * 3 * k, jitterA, len, len * (0.48 + rng() * 0.14), vein);
+        leafAt(g, nx + (sprayRng() - 0.5) * 3.5 * k, ny + (sprayRng() - 0.5) * 3 * k, jitterA, len, len * (0.48 + sprayRng() * 0.14), vein);
         placed++;
       }
     }
@@ -735,13 +738,13 @@
     // 4. A few sparse floating silhouette leaves breaking the outer edge gracefully
     const loose = detail === 2 ? 5 : 3;
     for (let i = 0; i < loose; i++) {
-      const an = anchors[Math.floor(rng() * anchors.length)];
-      const lx = an.x + (rng() - 0.5) * spread * 2.1;
-      const ly = an.y + (rng() - 0.25) * spread * 1.3;
-      const len = (3.8 + rng() * 2.6) * k;
-      g.fillStyle = pickLeafColor(pal, rng, lightDir * 0.3);
-      g.globalAlpha = 0.78 + rng() * 0.2;
-      leafAt(g, lx, ly, Math.PI * 0.5 + flowDir * 0.45 + (rng() - 0.5) * 0.9, len, len * 0.52);
+      const an = anchors[Math.floor(sprayRng() * anchors.length)];
+      const lx = an.x + (sprayRng() - 0.5) * spread * 2.1;
+      const ly = an.y + (sprayRng() - 0.25) * spread * 1.3;
+      const len = (3.8 + sprayRng() * 2.6) * k;
+      g.fillStyle = pickLeafColor(pal, sprayRng, lightDir * 0.3);
+      g.globalAlpha = 0.78 + sprayRng() * 0.2;
+      leafAt(g, lx, ly, Math.PI * 0.5 + flowDir * 0.45 + (sprayRng() - 0.5) * 0.9, len, len * 0.52);
     }
 
     g.globalAlpha = 1;
@@ -766,6 +769,7 @@
     g.bezierCurveTo(c1x, c1y, c2x, c2y, ex, ey);
     g.stroke();
 
+    const detailRng = mulberry32((rng() * 0x100000000) >>> 0);
     if (pal.winter) {
       // Delicate hoarfrost edge catching winter light along the weeping birch twig
       g.strokeStyle = pal.rimeTwig;
@@ -777,14 +781,14 @@
       g.stroke();
 
       // Delicate irregular frosted side-twigs & sparse rime wisps (organic, never uniform beads)
-      const wisps = 2 + Math.floor(rng() * 3);
+      const wisps = 2 + Math.floor(detailRng() * 3);
       for (let i = 0; i < wisps; i++) {
-        const t = 0.16 + rng() * 0.68;
+        const t = 0.16 + detailRng() * 0.68;
         const mt = 1 - t;
         const px = mt * mt * mt * x + 3 * mt * mt * t * c1x + 3 * mt * t * t * c2x + t * t * t * ex;
         const py = mt * mt * mt * y + 3 * mt * mt * t * c1y + 3 * mt * t * t * c2y + t * t * t * ey;
-        const side = rng() < 0.5 ? 1 : -1;
-        const wl = (3.8 + rng() * 5.2) * k;
+        const side = detailRng() < 0.5 ? 1 : -1;
+        const wl = (3.8 + detailRng() * 5.2) * k;
         g.strokeStyle = twigColor;
         g.globalAlpha = 0.65;
         g.lineWidth = Math.max(0.32, 0.48 * k);
@@ -793,16 +797,16 @@
         g.quadraticCurveTo(px + side * wl * 0.55, py + wl * 0.25, px + side * wl, py + wl * 0.72);
         g.stroke();
 
-        if (rng() < 0.45) {
+        if (detailRng() < 0.45) {
           g.fillStyle = pal.snowMid;
           g.globalAlpha = pal.day ? 0.46 : 0.32;
           g.beginPath();
-          g.ellipse(px + side * wl * 0.35, py + wl * 0.15, (1.2 + rng() * 1.3) * k, (0.55 + rng() * 0.45) * k, side * 0.4, 0, TAU);
+          g.ellipse(px + side * wl * 0.35, py + wl * 0.15, (1.2 + detailRng() * 1.3) * k, (0.55 + detailRng() * 0.45) * k, side * 0.4, 0, TAU);
           g.fill();
         }
       }
       // Subtle overwintering birch catkin tip on ~42% of strands
-      if (rng() < 0.42) {
+      if (detailRng() < 0.42) {
         g.fillStyle = pal.catkin;
         g.globalAlpha = 0.72;
         withFrame(g, ex, ey, Math.atan2(ey - c2y, ex - c2x), () => {
@@ -828,19 +832,19 @@
       const ty = 3 * mt * mt * (c1y - y) + 6 * mt * t * (c2y - c1y) + 3 * t * t * (ey - c2y);
       const tanA = Math.atan2(ty, tx);
       const side = i % 2 ? 1 : -1;
-      const size = (5.4 - t * 2.3) * k * (0.82 + rng() * 0.34);
-      g.fillStyle = pickLeafColor(pal, rng, side * lightDir > 0 ? 0.55 : -0.35);
-      g.globalAlpha = 0.86 + rng() * 0.12;
-      leafAt(g, px, py, tanA + side * (0.58 + rng() * 0.42), size, size * (0.48 + rng() * 0.1));
+      const size = (5.4 - t * 2.3) * k * (0.82 + detailRng() * 0.34);
+      g.fillStyle = pickLeafColor(pal, detailRng, side * lightDir > 0 ? 0.55 : -0.35);
+      g.globalAlpha = 0.86 + detailRng() * 0.12;
+      leafAt(g, px, py, tanA + side * (0.58 + detailRng() * 0.42), size, size * (0.48 + detailRng() * 0.1));
       // Occasional paired leaf on the opposite side near the upper/mid strand
-      if (t < 0.72 && rng() < 0.38) {
-        const s2 = size * (0.72 + rng() * 0.25);
-        g.fillStyle = pickLeafColor(pal, rng, -side * lightDir > 0 ? 0.45 : -0.45);
-        leafAt(g, px, py + 1.2 * k, tanA - side * (0.52 + rng() * 0.38), s2, s2 * 0.5);
+      if (t < 0.72 && detailRng() < 0.38) {
+        const s2 = size * (0.72 + detailRng() * 0.25);
+        g.fillStyle = pickLeafColor(pal, detailRng, -side * lightDir > 0 ? 0.45 : -0.45);
+        leafAt(g, px, py + 1.2 * k, tanA - side * (0.52 + detailRng() * 0.38), s2, s2 * 0.5);
       }
     }
     // Delicate hanging birch catkin near tip on ~30% of strands
-    if (rng() < 0.30) {
+    if (detailRng() < 0.30) {
       g.fillStyle = pal.leafDark;
       g.globalAlpha = 0.75;
       withFrame(g, ex, ey, Math.atan2(ey - c2y, ex - c2x), () => {
@@ -1257,31 +1261,32 @@
     g.fillStyle = o.shade;
     taperedCurve(g, [p0, p1, p2], Math.max(0.75, attach.w * 0.16), 0.35, 5);
     if (o.farFoliage && rng() < 0.72) {
+      const crownRng = mulberry32((rng() * 0x100000000) >>> 0);
       g.fillStyle = o.farFoliage;
       if (o.pal?.winter) {
         // Misty distant hoarfrost crown flecks along bare winter boughs
-        const count = 5 + Math.floor(rng() * 5);
+        const count = 5 + Math.floor(crownRng() * 5);
         for (let i = 0; i < count; i++) {
-          const f = 0.28 + rng() * 0.72;
-          const ax = p0.x + (p2.x - p0.x) * f + (rng() - 0.5) * 14 * k;
-          const ay = p0.y + (p2.y - p0.y) * f + (rng() - 0.55) * 8 * k;
-          g.globalAlpha = 0.18 + rng() * 0.22;
+          const f = 0.28 + crownRng() * 0.72;
+          const ax = p0.x + (p2.x - p0.x) * f + (crownRng() - 0.5) * 14 * k;
+          const ay = p0.y + (p2.y - p0.y) * f + (crownRng() - 0.55) * 8 * k;
+          g.globalAlpha = 0.18 + crownRng() * 0.22;
           g.beginPath();
-          g.ellipse(ax, ay, (3.2 + rng() * 3.0) * k, (1.1 + rng() * 1.0) * k, (rng() - 0.5) * 0.4, 0, TAU);
+          g.ellipse(ax, ay, (3.2 + crownRng() * 3.0) * k, (1.1 + crownRng() * 1.0) * k, (crownRng() - 0.5) * 0.4, 0, TAU);
           g.fill();
         }
         g.globalAlpha = 1;
         resetTransform(g);
         return;
       }
-      const count = 9 + Math.floor(rng() * 8);
+      const count = 9 + Math.floor(crownRng() * 8);
       for (let i = 0; i < count; i++) {
-        const f = 0.35 + rng() * 0.75;
-        const ax = p0.x + (p2.x - p0.x) * f + (rng() - 0.5) * 18 * k;
-        const ay = p0.y + (p2.y - p0.y) * f + (rng() - 0.4) * 12 * k;
-        g.globalAlpha = 0.24 + rng() * 0.28;
-        const l = (4.2 + rng() * 3.5) * k;
-        leafAt(g, ax, ay, (dir >= 0 ? 0.3 : Math.PI - 0.3) + (rng() - 0.5) * 1.4, l, l * 0.55);
+        const f = 0.35 + crownRng() * 0.75;
+        const ax = p0.x + (p2.x - p0.x) * f + (crownRng() - 0.5) * 18 * k;
+        const ay = p0.y + (p2.y - p0.y) * f + (crownRng() - 0.4) * 12 * k;
+        g.globalAlpha = 0.24 + crownRng() * 0.28;
+        const l = (4.2 + crownRng() * 3.5) * k;
+        leafAt(g, ax, ay, (dir >= 0 ? 0.3 : Math.PI - 0.3) + (crownRng() - 0.5) * 1.4, l, l * 0.55);
       }
       g.globalAlpha = 1;
       resetTransform(g);
@@ -2354,6 +2359,7 @@
       g.save();
       traceSpit();
       g.clip();
+      const patchRng = mulberry32((rng() * 0x100000000) >>> 0);
       if (pal.winter) {
         // Layered winter snowbank covering the peninsula crest
         const snowGrad = g.createLinearGradient(0, spitTopY - ph * 0.01, 0, spitTopY + ph * 0.085);
@@ -2366,24 +2372,24 @@
 
         g.fillStyle = pal.snowLight;
         for (let i = 0; i < (isMobile ? 14 : 28); i++) {
-          g.globalAlpha = (day ? 0.45 : 0.28) + rng() * 0.30;
-          organicPatch(g, spitStart + viewW * (0.03 + rng() * 0.26), spitTopY + ph * (0.008 + rng() * 0.032), 7 + rng() * 14, 2 + rng() * 4, rng, 6);
+          g.globalAlpha = (day ? 0.45 : 0.28) + patchRng() * 0.30;
+          organicPatch(g, spitStart + viewW * (0.03 + patchRng() * 0.26), spitTopY + ph * (0.008 + patchRng() * 0.032), 7 + patchRng() * 14, 2 + patchRng() * 4, patchRng, 6);
         }
         g.fillStyle = pal.snowShade;
         for (let i = 0; i < (isMobile ? 8 : 16); i++) {
-          g.globalAlpha = (day ? 0.22 : 0.30) + rng() * 0.20;
-          organicPatch(g, spitStart + viewW * (0.04 + rng() * 0.25), spitTopY + ph * (0.034 + rng() * 0.032), 8 + rng() * 14, 2 + rng() * 3.5, rng, 6);
+          g.globalAlpha = (day ? 0.22 : 0.30) + patchRng() * 0.20;
+          organicPatch(g, spitStart + viewW * (0.04 + patchRng() * 0.25), spitTopY + ph * (0.034 + patchRng() * 0.032), 8 + patchRng() * 14, 2 + patchRng() * 3.5, patchRng, 6);
         }
       } else {
         g.fillStyle = pal.mossDark;
         for (let i = 0; i < (isMobile ? 20 : 44); i++) {
-          g.globalAlpha = 0.45 + rng() * 0.35;
-          organicPatch(g, spitStart + viewW * (0.03 + rng() * 0.27), spitTopY + ph * (0.010 + rng() * 0.040), 5 + rng() * 10, 2 + rng() * 3.5, rng, 6);
+          g.globalAlpha = 0.45 + patchRng() * 0.35;
+          organicPatch(g, spitStart + viewW * (0.03 + patchRng() * 0.27), spitTopY + ph * (0.010 + patchRng() * 0.040), 5 + patchRng() * 10, 2 + patchRng() * 3.5, patchRng, 6);
         }
         g.fillStyle = pal.mossLight;
         for (let i = 0; i < (isMobile ? 16 : 36); i++) {
-          g.globalAlpha = 0.25 + rng() * 0.32;
-          organicPatch(g, spitStart + viewW * (0.03 + rng() * 0.26), spitTopY + ph * (0.010 + rng() * 0.030), 3 + rng() * 7, 1.5 + rng() * 2.5, rng, 6);
+          g.globalAlpha = 0.25 + patchRng() * 0.32;
+          organicPatch(g, spitStart + viewW * (0.03 + patchRng() * 0.26), spitTopY + ph * (0.010 + patchRng() * 0.030), 3 + patchRng() * 7, 1.5 + patchRng() * 2.5, patchRng, 6);
         }
       }
       g.globalAlpha = 1;

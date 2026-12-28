@@ -247,6 +247,96 @@ test('forest-scene renders Winter Night & Winter Day with exact locked shoreMist
   assert.ok(h.tracker.fillStyles.has('#080f14'), 'Default Night shoreMist matches #080f14');
 });
 
+test('forest-scene keeps every birch trunk position identical across default/winter and night/day switches', () => {
+  const TRUNK_SHADES = new Set([
+    '#152a38', '#192d3b', '#13232f',
+    '#97a99d', '#6e8377', '#4c6156',
+    '#15273a', '#18293b', '#132131',
+    '#90a6b8', '#627a8e', '#42586b',
+  ]);
+  const frames = new Map();
+  const mutations = [];
+  let nextFrame = 1;
+  let activeTrunks = [];
+  const root = { classList: createClassList(), dataset: { theme: 'night', season: 'default', section: 'about' }, clientWidth: 1280 };
+  const cover = {
+    classList: createClassList('hero'),
+    isConnected: true,
+    offsetHeight: 800,
+    getBoundingClientRect: () => ({ left: 0, top: 0, right: 1280, bottom: 800, width: 1280, height: 800 }),
+  };
+  const stage = Object.assign(createEventTarget(), { querySelector: () => cover, contains: () => true });
+  const makeRecordingCtx = () => {
+    let curPath = [];
+    const state = { fillStyle: '', strokeStyle: '', globalAlpha: 1 };
+    const makeGrad = () => ({ addColorStop() {} });
+    const base = {
+      beginPath() { curPath = []; },
+      moveTo(x, y) { curPath.push([Math.round(x * 100) / 100, Math.round(y * 100) / 100]); },
+      lineTo(x, y) { curPath.push([Math.round(x * 100) / 100, Math.round(y * 100) / 100]); },
+      fill() {
+        // Trunk polygon trace starts at (base.lx, base.y + 8) with >=28 vertices; ignore far-bough curves (<=14)
+        if (typeof state.fillStyle === 'string' && TRUNK_SHADES.has(state.fillStyle) && curPath.length >= 28) {
+          activeTrunks.push([curPath[0][0], curPath[0][1], curPath[curPath.length - 1][0], curPath[curPath.length - 1][1]]);
+        }
+      },
+      createImageData: (w, h) => ({ data: new Uint8ClampedArray(Math.max(1, Math.round(w) * Math.round(h) * 4)) }),
+      createLinearGradient: makeGrad,
+      createRadialGradient: makeGrad,
+      createPattern: () => ({}),
+    };
+    return new Proxy(base, {
+      get: (t, k) => (k in state ? state[k] : k in t ? t[k] : () => {}),
+      set: (t, k, v) => { if (k in state) state[k] = v; else t[k] = v; return true; },
+    });
+  };
+  const canvas = Object.assign(createEventTarget(), {
+    width: 1280, height: 800, hidden: false, dataset: {}, style: {}, classList: createClassList(),
+    getContext: () => makeRecordingCtx(),
+  });
+  const doc = Object.assign(createEventTarget(), {
+    documentElement: root, hidden: false,
+    createElement: () => ({ width: 0, height: 0, style: {}, getContext: () => makeRecordingCtx() }),
+    getElementById: id => (id === 'stage' ? stage : canvas),
+    querySelector: () => cover,
+  });
+  const media = Object.assign(createEventTarget(), { matches: false });
+  const win = Object.assign(createEventTarget(), {
+    innerWidth: 1280, innerHeight: 800, scrollY: 0, devicePixelRatio: 1,
+    matchMedia: () => media,
+  });
+  const context = vm.createContext({
+    window: win, document: doc, performance, globalThis: {},
+    IntersectionObserver: class { observe() {} unobserve() {} },
+    MutationObserver: class {
+      constructor(cb) { this.cb = cb; mutations.push(this); }
+      observe(target) { this.target = target; }
+    },
+    requestAnimationFrame: cb => { const id = nextFrame++; frames.set(id, cb); return id; },
+    cancelAnimationFrame: id => frames.delete(id),
+    setTimeout: () => 1, clearTimeout: () => {},
+  });
+  context.globalThis = context;
+  vm.runInContext(forestSource, context);
+
+  const defNight = activeTrunks.slice();
+  const switchTo = (theme, season) => {
+    activeTrunks = [];
+    root.dataset.theme = theme;
+    root.dataset.season = season;
+    for (const m of mutations) if (m.target === root) m.cb([]);
+    return activeTrunks.slice();
+  };
+  const defDay = switchTo('day', 'default');
+  const winNight = switchTo('night', 'winter');
+  const winDay = switchTo('day', 'winter');
+
+  assert.ok(defNight.length >= 30, `expected >=30 birch trunks recorded, got ${defNight.length}`);
+  assert.deepEqual(defDay, defNight, 'Default Day trunks match Default Night positions exactly');
+  assert.deepEqual(winNight, defNight, 'Winter Night trunks match Default Night positions exactly');
+  assert.deepEqual(winDay, defDay, 'Winter Day trunks match Default Day positions exactly');
+});
+
 test('forest-scene defaults safely when data-season is absent, supports winter banner, and stays inert under site-horror or reduced-motion', () => {
   const missing = createForestHarness({ theme: 'day' });
   assert.equal(missing.canvas.dataset.season, 'default');
