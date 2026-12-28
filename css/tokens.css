@@ -43,6 +43,8 @@
   /* Birch silver: tags, secondary icons, focus halo. */
   --birch:#c8d0cf;
   --feedback:rgba(201,166,116,.06);
+  --frost-edge:transparent;
+  --pl-flight-color:#ffd28a;
 
   /* Zero-bitmap fallback when WebGL2 is unavailable, reduced motion is on, or site-horror is active. */
   --bg-fallback:
@@ -57,6 +59,23 @@
     linear-gradient(180deg,rgba(6,13,20,.54) 0%,rgba(6,13,20,.12) 34%,transparent 58%,var(--paper-0) 100%);
   --header-solid:rgba(var(--paper-0-rgb),.96);
   --overlay-bg:rgba(4,10,14,.86);
+
+  /* Theme/season fallback wipes & gallery darkroom developing beam */
+  --wipe-night:radial-gradient(circle at var(--theme-x, 50%) var(--theme-y, 50%),#c7b99b,#14242c 65%,#080f14);
+  --wipe-day:radial-gradient(circle at var(--theme-x, 50%) var(--theme-y, 50%),#f2e9d5,#c5c8b7 65%,#eeeee5);
+  --wipe-winter:radial-gradient(circle at var(--theme-x, 50%) var(--theme-y, 50%),#c5dff2,#16273b 65%,#090e16);
+  --wipe-default:radial-gradient(circle at var(--theme-x, 50%) var(--theme-y, 50%),#c7b99b,#14242c 65%,#080f14);
+
+  --lightbox-frame-bg:#07101d;
+  --lightbox-unexposed:
+    linear-gradient(180deg,rgba(22,31,43,.94),rgba(5,12,24,.985)),
+    repeating-linear-gradient(90deg,transparent 0 3px,rgba(255,255,255,.015) 3px 4px);
+  --dev-line-bg:linear-gradient(90deg,transparent 0%,rgba(224,150,32,.45) 12%,rgba(250,228,179,.96) 50%,rgba(224,150,32,.45) 88%,transparent 100%);
+  --dev-line-shadow:0 -7px 22px rgba(229,172,73,.18),0 5px 18px rgba(239,213,160,.12);
+  --dev-line-aura:linear-gradient(180deg,transparent,rgba(229,176,83,.045) 42%,rgba(249,228,185,.16) 50%,transparent 68%);
+  --dev-line-shimmer:linear-gradient(90deg,transparent 0%,rgba(255,245,214,.9) 20%,transparent 39%,rgba(255,238,191,.8) 63%,transparent 84%);
+  --reader-shadow:0 1.75rem 7rem rgba(0,0,0,.16);
+  --menu-shadow:0 12px 32px rgba(0,0,0,.28);
 }
 
 :root {
@@ -127,6 +146,113 @@
     linear-gradient(90deg,rgba(236,238,225,.84) 0%,rgba(236,238,225,.42) 55%,rgba(236,238,225,.22) 100%),
     linear-gradient(180deg,rgba(236,238,225,.60) 0%,rgba(236,238,225,.14) 34%,transparent 58%,var(--paper-0) 100%);
   --overlay-bg:rgba(220,224,211,.86);
+  --wipe-winter:radial-gradient(circle at var(--theme-x, 50%) var(--theme-y, 50%),#f6f9fc,#ccdbe8 65%,#ecf1f5);
+  --wipe-default:radial-gradient(circle at var(--theme-x, 50%) var(--theme-y, 50%),#f2e9d5,#c5c8b7 65%,#eeeee5);
+}
+
+/* ============================================================
+   Winter season (雪夜白桦林 Winter Night & 雪昼白桦林 Winter Day)
+   Specificity stays <= (0,2,0) and excludes .site-horror via :where()
+   so css/site-horror.css (0,2,1) always wins without modification.
+   ============================================================ */
+[data-season="winter"]:where(:not(.site-horror)),
+[data-season="winter"][data-theme="night"]:where(:not(.site-horror)) {
+  color-scheme:dark;
+
+  /* Cool midnight snow-shadow paper depths (matches forest-scene shoreMist #090e16). */
+  --paper-0:#090e16;
+  --paper-1:#0f1723;
+  --paper-2:#162130;
+  --paper-0-rgb:9,14,22;
+
+  --text-1:#e8eff5;
+  --text-2:#a3b3c4;
+  --text-3:#8496a9;
+  --line:rgba(206,224,240,.13);
+  --line-strong:rgba(206,224,240,.26);
+
+  /* Desaturated rime-ice blue replaces amber in winter with the same restraint. */
+  --accent:#94b8d6;
+  --accent-strong:#c5dff2;
+  --on-accent:#0b121c;
+  --birch:#c2d2e0;
+  --feedback:rgba(148,184,214,.07);
+  --frost-edge:rgba(214,234,250,.16);
+  --pl-flight-color:#c5dff2;
+
+  --bg-fallback:
+    radial-gradient(ellipse 46% 52% at 71% 52%,rgba(188,218,244,.30),rgba(110,150,188,.10) 46%,transparent 74%),
+    linear-gradient(180deg,#060a12 0%,#0c1726 42%,#15273b 65%,#0c1623 66%,#090e16 100%);
+  --bg-silhouettes:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1600 900' preserveAspectRatio='xMidYMid slice'%3E%3Cg fill='%23060b14'%3E%3Crect x='46' y='0' width='22' height='610' opacity='.86'/%3E%3Crect x='610' y='0' width='12' height='610' opacity='.36'/%3E%3Crect x='682' y='0' width='18' height='610' opacity='.54'/%3E%3Crect x='770' y='0' width='26' height='610' opacity='.74'/%3E%3Crect x='860' y='0' width='14' height='610' opacity='.44'/%3E%3Crect x='948' y='0' width='32' height='610' opacity='.88'/%3E%3Crect x='1030' y='0' width='15' height='610' opacity='.48'/%3E%3Crect x='1225' y='0' width='22' height='610' opacity='.68'/%3E%3Crect x='1310' y='0' width='36' height='610' opacity='.92'/%3E%3Crect x='1412' y='0' width='18' height='610' opacity='.60'/%3E%3Crect x='1490' y='0' width='42' height='610' opacity='.96'/%3E%3C/g%3E%3Cg fill='%23c8dff2'%3E%3Crect x='66' y='0' width='2' height='608' opacity='.22'/%3E%3Crect x='794' y='0' width='2' height='608' opacity='.20'/%3E%3Crect x='977' y='0' width='3' height='608' opacity='.28'/%3E%3Crect x='1225' y='0' width='2' height='608' opacity='.20'/%3E%3Crect x='1310' y='0' width='3' height='608' opacity='.30'/%3E%3Crect x='1490' y='0' width='3' height='608' opacity='.26'/%3E%3C/g%3E%3Cpath d='M0 606Q280 594 560 608T1120 604T1600 597V624H0Z' fill='%23182b40' opacity='.48'/%3E%3Cpath d='M0 606Q280 594 560 608T1120 604T1600 597V611H0Z' fill='%23cde2f5' opacity='.16'/%3E%3Cg fill='%23dcebf8'%3E%3Ccircle cx='210' cy='140' r='1.6' opacity='.22'/%3E%3Ccircle cx='390' cy='255' r='1.3' opacity='.18'/%3E%3Ccircle cx='540' cy='115' r='1.8' opacity='.24'/%3E%3Ccircle cx='725' cy='190' r='1.4' opacity='.20'/%3E%3Ccircle cx='895' cy='96' r='2' opacity='.28'/%3E%3Ccircle cx='1065' cy='230' r='1.5' opacity='.22'/%3E%3Ccircle cx='1160' cy='145' r='2.1' opacity='.30'/%3E%3Ccircle cx='1270' cy='310' r='1.4' opacity='.20'/%3E%3Ccircle cx='1385' cy='180' r='1.8' opacity='.26'/%3E%3Ccircle cx='1460' cy='365' r='1.5' opacity='.22'/%3E%3Ccircle cx='830' cy='420' r='1.3' opacity='.16'/%3E%3Ccircle cx='1120' cy='465' r='1.6' opacity='.20'/%3E%3C/g%3E%3C/svg%3E");
+  --hero-scrim:
+    linear-gradient(90deg,rgba(7,12,20,.66) 0%,rgba(7,12,20,.28) 40%,transparent 64%),
+    linear-gradient(180deg,rgba(7,12,20,.58) 0%,rgba(7,12,20,.14) 12%,transparent 24%);
+  --banner-scrim:
+    linear-gradient(90deg,rgba(7,12,20,.78) 0%,rgba(7,12,20,.36) 55%,rgba(7,12,20,.16) 100%),
+    linear-gradient(180deg,rgba(7,12,20,.56) 0%,rgba(7,12,20,.14) 34%,transparent 58%,var(--paper-0) 100%);
+  --header-solid:rgba(var(--paper-0-rgb),.94);
+  --overlay-bg:rgba(5,9,16,.86);
+
+  --wipe-night:radial-gradient(circle at var(--theme-x, 50%) var(--theme-y, 50%),#c5dff2,#16273b 65%,#090e16);
+  --wipe-day:radial-gradient(circle at var(--theme-x, 50%) var(--theme-y, 50%),#f6f9fc,#ccdbe8 65%,#ecf1f5);
+  --wipe-winter:radial-gradient(circle at var(--theme-x, 50%) var(--theme-y, 50%),#c5dff2,#16273b 65%,#090e16);
+  --wipe-default:radial-gradient(circle at var(--theme-x, 50%) var(--theme-y, 50%),#c7b99b,#14242c 65%,#080f14);
+
+  --lightbox-frame-bg:#070d16;
+  --lightbox-unexposed:
+    linear-gradient(180deg,rgba(18,28,42,.95),rgba(6,11,20,.985)),
+    repeating-linear-gradient(90deg,transparent 0 3px,rgba(214,234,250,.018) 3px 4px);
+  --dev-line-bg:linear-gradient(90deg,transparent 0%,rgba(148,184,214,.48) 12%,rgba(226,242,255,.96) 50%,rgba(148,184,214,.48) 88%,transparent 100%);
+  --dev-line-shadow:0 -7px 22px rgba(148,184,214,.20),0 5px 18px rgba(197,223,242,.14);
+  --dev-line-aura:linear-gradient(180deg,transparent,rgba(148,184,214,.055) 42%,rgba(214,234,250,.18) 50%,transparent 68%);
+  --dev-line-shimmer:linear-gradient(90deg,transparent 0%,rgba(236,247,255,.92) 20%,transparent 39%,rgba(197,223,242,.82) 63%,transparent 84%);
+  --reader-shadow:0 1.75rem 7rem rgba(3,8,16,.28);
+  --menu-shadow:0 12px 32px rgba(3,8,16,.36);
+}
+
+[data-season="winter"][data-theme="day"]:where(:not(.site-horror)) {
+  color-scheme:light;
+
+  /* Fresh snow-cotton paper (matches forest-scene shoreMist #ecf1f5); paper-1 recedes slightly like Day. */
+  --paper-0:#ecf1f5;
+  --paper-1:#e2e9f0;
+  --paper-2:#f6f9fc;
+  --paper-0-rgb:236,241,245;
+
+  --text-1:#1e2d3b;
+  --text-2:#465a6c;
+  --text-3:#53677a;
+  --line:rgba(30,45,59,.13);
+  --line-strong:rgba(30,45,59,.25);
+
+  --accent:#3b607e;
+  --accent-strong:#28465f;
+  --on-accent:#f4f8fc;
+  --birch:#536b7f;
+  --feedback:rgba(59,96,126,.065);
+  --frost-edge:rgba(255,255,255,.72);
+  --pl-flight-color:var(--accent);
+
+  --bg-fallback:
+    radial-gradient(ellipse 46% 52% at 71% 52%,rgba(255,255,255,.88),rgba(214,228,240,.38) 48%,transparent 76%),
+    linear-gradient(180deg,#cfdce6 0%,#dee7ef 42%,#eef3f7 65%,#d4e0ea 66%,#dce5ed 100%);
+  --bg-silhouettes:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1600 900' preserveAspectRatio='xMidYMid slice'%3E%3Cg fill='%23283b4d'%3E%3Crect x='46' y='0' width='22' height='610' opacity='.56'/%3E%3Crect x='610' y='0' width='12' height='610' opacity='.20'/%3E%3Crect x='682' y='0' width='18' height='610' opacity='.32'/%3E%3Crect x='770' y='0' width='26' height='610' opacity='.46'/%3E%3Crect x='860' y='0' width='14' height='610' opacity='.26'/%3E%3Crect x='948' y='0' width='32' height='610' opacity='.58'/%3E%3Crect x='1030' y='0' width='15' height='610' opacity='.28'/%3E%3Crect x='1225' y='0' width='22' height='610' opacity='.42'/%3E%3Crect x='1310' y='0' width='36' height='610' opacity='.62'/%3E%3Crect x='1412' y='0' width='18' height='610' opacity='.38'/%3E%3Crect x='1490' y='0' width='42' height='610' opacity='.68'/%3E%3C/g%3E%3Cg fill='%23f6fafe'%3E%3Crect x='66' y='0' width='2' height='608' opacity='.52'/%3E%3Crect x='794' y='0' width='2' height='608' opacity='.48'/%3E%3Crect x='977' y='0' width='3' height='608' opacity='.62'/%3E%3Crect x='1225' y='0' width='2' height='608' opacity='.46'/%3E%3Crect x='1310' y='0' width='3' height='608' opacity='.66'/%3E%3Crect x='1490' y='0' width='3' height='608' opacity='.58'/%3E%3C/g%3E%3Cpath d='M0 606Q280 594 560 608T1120 604T1600 597V624H0Z' fill='%23f4f8fc' opacity='.62'/%3E%3Cg fill='%23ffffff'%3E%3Ccircle cx='210' cy='140' r='1.8' opacity='.48'/%3E%3Ccircle cx='390' cy='255' r='1.4' opacity='.40'/%3E%3Ccircle cx='540' cy='115' r='2' opacity='.54'/%3E%3Ccircle cx='725' cy='190' r='1.6' opacity='.46'/%3E%3Ccircle cx='895' cy='96' r='2.2' opacity='.60'/%3E%3Ccircle cx='1065' cy='230' r='1.6' opacity='.48'/%3E%3Ccircle cx='1160' cy='145' r='2.2' opacity='.62'/%3E%3Ccircle cx='1270' cy='310' r='1.6' opacity='.44'/%3E%3Ccircle cx='1385' cy='180' r='2' opacity='.56'/%3E%3Ccircle cx='1460' cy='365' r='1.6' opacity='.46'/%3E%3C/g%3E%3Cg fill='%236d859a'%3E%3Ccircle cx='830' cy='420' r='1.5' opacity='.20'/%3E%3Ccircle cx='1120' cy='465' r='1.6' opacity='.22'/%3E%3C/g%3E%3C/svg%3E");
+  --hero-scrim:
+    linear-gradient(90deg,rgba(232,239,245,.74) 0%,rgba(232,239,245,.30) 40%,transparent 64%),
+    linear-gradient(180deg,rgba(224,234,242,.60) 0%,rgba(224,234,242,.18) 12%,transparent 24%);
+  --banner-scrim:
+    linear-gradient(90deg,rgba(234,240,245,.86) 0%,rgba(234,240,245,.44) 55%,rgba(234,240,245,.22) 100%),
+    linear-gradient(180deg,rgba(234,240,245,.62) 0%,rgba(234,240,245,.16) 34%,transparent 58%,var(--paper-0) 100%);
+  --header-solid:rgba(var(--paper-0-rgb),.94);
+  --overlay-bg:rgba(218,229,238,.86);
+
+  --wipe-night:radial-gradient(circle at var(--theme-x, 50%) var(--theme-y, 50%),#c5dff2,#16273b 65%,#090e16);
+  --wipe-day:radial-gradient(circle at var(--theme-x, 50%) var(--theme-y, 50%),#f6f9fc,#ccdbe8 65%,#ecf1f5);
+  --wipe-winter:radial-gradient(circle at var(--theme-x, 50%) var(--theme-y, 50%),#f6f9fc,#ccdbe8 65%,#ecf1f5);
+  --wipe-default:radial-gradient(circle at var(--theme-x, 50%) var(--theme-y, 50%),#f2e9d5,#c5c8b7 65%,#eeeee5);
+
+  --reader-shadow:0 1.75rem 6rem rgba(24,42,60,.12);
+  --menu-shadow:0 12px 32px rgba(24,42,60,.14);
 }
 
 /* Chinese and Korean headings use the platform sans-serif with weight contrast. */

@@ -20,7 +20,7 @@
 .pl-range i { width:1.875rem; height:1px; background:currentColor; opacity:.65; }
 .pl-flight {
   position:absolute; width:52%; right:var(--gutter); top:50%; transform:translateY(-48%);
-  color:#ffd28a; pointer-events:none;
+  color:var(--pl-flight-color, #ffd28a); pointer-events:none;
 }
 [data-theme="day"] .pl-flight { color:var(--accent); }
 .site-horror .pl-flight { color:var(--accent-strong); }
@@ -106,6 +106,7 @@ html:has(.pl-calendar[open]) { overflow:hidden; }
   margin:auto; width:min(24.5rem,calc(100vw - 20px)); max-width:none; max-height:94dvh;
   padding:clamp(10px,4vw,1.5rem); border:1px solid var(--line-strong); border-radius:.375rem;
   background:var(--paper-1); color:var(--text-1); font-size:max(.875rem,14px); overscroll-behavior:contain;
+  box-shadow:inset 0 1px 0 var(--frost-edge);
 }
 .pl-calendar::backdrop { background:var(--overlay-bg); backdrop-filter:blur(8px); }
 .pl-calendar header { display:flex; gap:.125rem; align-items:center; padding-bottom:.75rem; border-bottom:1px solid var(--line); }
@@ -251,7 +252,7 @@ html:has(.pl-calendar[open]) { overflow:hidden; }
   --r-pad:clamp(1.25rem,4.5vw,3.5rem);
   display:flex; position:relative; flex-direction:column; min-width:0; width:min(100%,46rem);
   max-height:100%; background:var(--paper-1); border:1px solid var(--line-strong); border-radius:.375rem;
-  box-shadow:0 1.75rem 7rem rgba(0,0,0,.16);
+  box-shadow:var(--reader-shadow, 0 1.75rem 7rem rgba(0,0,0,.16));
 }
 .reader::before {
   content:''; position:absolute; top:-1px; width:100%; height:1px;

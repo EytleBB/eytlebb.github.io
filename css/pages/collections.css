@@ -22,6 +22,7 @@
   border:1px solid var(--line);
   border-radius:var(--r);
   background:var(--paper-1);
+  box-shadow:inset 0 1px 0 var(--frost-edge);
   transition:border-color var(--t-fast), background var(--t-fast), transform var(--t-base) var(--ease-out);
 }
 .tool-tile:hover,
@@ -164,6 +165,7 @@
   border:1px solid var(--line);
   border-radius:var(--r);
   background:var(--paper-1);
+  box-shadow:inset 0 1px 0 var(--frost-edge);
   color:var(--text-2);
   transition:border-color var(--t-fast), color var(--t-fast);
 }

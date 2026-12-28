@@ -19,10 +19,13 @@ html.theme-changing::view-transition-old(root) { z-index:1; }
 html.theme-changing::view-transition-new(root) { z-index:2; }
 .theme-wipe {
   position:fixed; inset:0; z-index:var(--z-wipe); pointer-events:none;
-  background:radial-gradient(circle at var(--theme-x) var(--theme-y),#c7b99b,#14242c 65%,#080f14);
+  background:var(--wipe-night, radial-gradient(circle at var(--theme-x, 50%) var(--theme-y, 50%),#c7b99b,#14242c 65%,#080f14));
   will-change:clip-path,opacity;
 }
-.theme-wipe.to-day { background:radial-gradient(circle at var(--theme-x) var(--theme-y),#f2e9d5,#c5c8b7 65%,#eeeee5); }
+.theme-wipe.to-day { background:var(--wipe-day, radial-gradient(circle at var(--theme-x, 50%) var(--theme-y, 50%),#f2e9d5,#c5c8b7 65%,#eeeee5)); }
+.theme-wipe.to-night { background:var(--wipe-night, radial-gradient(circle at var(--theme-x, 50%) var(--theme-y, 50%),#c7b99b,#14242c 65%,#080f14)); }
+.theme-wipe.to-winter { background:var(--wipe-winter, radial-gradient(circle at var(--theme-x, 50%) var(--theme-y, 50%),#c5dff2,#16273b 65%,#090e16)); }
+.theme-wipe.to-default { background:var(--wipe-default, radial-gradient(circle at var(--theme-x, 50%) var(--theme-y, 50%),#c7b99b,#14242c 65%,#080f14)); }
 
 @media (prefers-reduced-motion:reduce) {
   *, *::before, *::after { transition:none !important; animation:none !important; scroll-behavior:auto !important; }
