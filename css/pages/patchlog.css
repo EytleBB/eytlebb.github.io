@@ -363,8 +363,7 @@ html[lang="en"] .pl-grove-title { letter-spacing:.06em; }
 }
 /* Lift the turning leaf above header, footer, and side panels without blocking resting chrome. */
 .pf.is-turning { z-index:calc(var(--z-header) + 5); }
-.pf:focus-visible { box-shadow:0 0 0 2px var(--pl-foil-soft); }
-.pf.is-turning:focus-visible { box-shadow:none; }
+.pf:focus-visible { outline:none; box-shadow:none; }
 
 .pf-book {
   position:relative;
