@@ -55,8 +55,8 @@ test('landingPage shows the cover to new readers, honors bookmarks and prefers v
   assert.equal(landingPage(pages, { requested: '2026-01-01' }), null);
 });
 
-test('formatting helpers localize weekdays and compact month labels across zh, en and ko', async () => {
-  const { monthName, openingLine, stamp, weekdayName } = await import('../js/patchlog/diary-data.js');
+test('formatting helpers localize weekdays, compact month labels and split paragraphs cleanly', async () => {
+  const { monthName, openingLine, splitParagraphs, stamp, weekdayName } = await import('../js/patchlog/diary-data.js');
   assert.equal(stamp('2026-03-17'), '2026.03.17');
   assert.equal(weekdayName('2026-03-17', 'zh'), '星期二');
   assert.equal(weekdayName('2026-03-17', 'en'), 'Tuesday');
@@ -66,6 +66,9 @@ test('formatting helpers localize weekdays and compact month labels across zh, e
   assert.equal(monthName(12, 'ko'), '12월');
   assert.equal(openingLine('\n   First line\nSecond line', 20), 'First line');
   assert.equal(openingLine('abcdefghij', 5), 'abcde…');
+  assert.deepEqual(splitParagraphs('        first\r\n  second\n\n\n    third   \n'), ['first', 'second', '', 'third']);
+  assert.deepEqual(splitParagraphs('   \n '), []);
+  assert.deepEqual(splitParagraphs(null), []);
 });
 
 test('groveMarkup emits deterministic trunks, one hotspot per entry, and wider patches for longer days', async () => {
@@ -93,25 +96,41 @@ test('groveMarkup emits deterministic trunks, one hotspot per entry, and wider p
   assert.equal((fullYear.svg.match(/class="pl-trunk"/g) || []).length, 12);
 });
 
-test('patchlog assets, spiral styling, seamless textures and standalone modules are wired cleanly', () => {
+test('patchlog assets, PageFlip reader wiring, seamless textures and standalone modules are clean', () => {
   assert.ok(fs.existsSync(path.join(root, 'images/patchlog/cover-day.webp')));
   assert.ok(fs.existsSync(path.join(root, 'images/patchlog/cover-night.webp')));
+  assert.ok(fs.existsSync(path.join(root, 'js/patchlog/page-flip.js')));
+  assert.equal(fs.existsSync(path.join(root, 'js/patchlog/notebook.js')), false);
   assert.equal(fs.existsSync(path.join(root, 'js/components/patchlog-archive.js')), false);
   assert.equal(fs.existsSync(path.join(root, 'js/components/patchlog-flight.js')), false);
 
   const css = read('css/pages/patchlog.css');
   assert.match(css, /cover-day\.webp/);
   assert.match(css, /cover-night\.webp/);
-  assert.match(css, /\.pl-stamp[\s\S]*?var\(--font-log\)/);
-  assert.match(css, /\.pl-text[\s\S]*?var\(--font-log\)/);
-  assert.match(css, /\.pl-coil\b/);
+  assert.match(css, /\.pf\b[\s\S]*?--pf-font:\s*var\(--font-log\)/);
+  assert.match(css, /\.pf-book\b/);
+  assert.match(css, /\.pf-page\.right\b/);
+  assert.match(css, /\.pf-page\.is-cover\b/);
   assert.match(css, /stitchTiles='stitch'/);
   assert.match(css, /html\[data-section="patchlog"\] \.bg\b/);
   assert.match(css, /html\[data-section="patchlog"\] \.site-footer[\s\S]*?background:\s*transparent/);
+  assert.doesNotMatch(css, /\.pl-coil\b|\.pl-turns\b/);
 
   const view = read('js/views/patchlog.js');
-  assert.doesNotMatch(view, /patchlog-archive|patchlog-flight|patchlog-index|components\/reader/);
+  assert.match(view, /import \{ PageFlip \} from '\.\.\/patchlog\/page-flip\.js'/);
+  assert.match(view, /keyboard:\s*false/);
+  assert.match(view, /goToDate\(/);
+  assert.doesNotMatch(view, /patchlog-archive|patchlog-flight|patchlog-index|components\/reader|notebook\.js/);
+  assert.doesNotMatch(view, /pl-turns|pl-book|pl-grip|pl-curl|pl-stamp|pl-kicker|pl-epigraph|pl-tally|pl-legend|pl-weekday|pl-folio|pl-ink/);
   assert.doesNotMatch(view, /向上拖起翻页|已至末页|向下翻回|Lift to turn/);
   assert.doesNotMatch(view, /PATCH\s*·\s*LOG/);
-  assert.doesNotMatch(view, /pl-kicker|pl-epigraph|pl-tally|pl-legend|pl-weekday|pl-folio|pl-ink|pl-grip-hint/);
+
+  const pageFlip = read('js/patchlog/page-flip.js');
+  assert.match(pageFlip, /export class PageFlip/);
+  assert.match(pageFlip, /stitchTiles="stitch"/);
+  assert.match(pageFlip, /ResizeObserver/);
+  assert.match(pageFlip, /goToDate\(/);
+  assert.match(pageFlip, /setChapters\(/);
+  assert.match(pageFlip, /startDates/);
+  assert.match(pageFlip, /startContinuation/);
 });

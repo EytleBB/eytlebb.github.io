@@ -104,6 +104,20 @@ export function openingLine(text, limit = 30) {
   return chars.length > limit ? `${chars.slice(0, limit).join('')}…` : line;
 }
 
+/** Split raw entry text into trimmed paragraphs, collapsing blank gaps to ''. */
+export function splitParagraphs(text) {
+  if (typeof text !== 'string') return [];
+  const lines = text.replace(/\r\n?/g, '\n').split('\n');
+  const out = [];
+  for (const raw of lines) {
+    const line = raw.trim();
+    if (line) out.push(line);
+    else if (out.length && out[out.length - 1] !== '') out.push('');
+  }
+  if (out[out.length - 1] === '') out.pop();
+  return out;
+}
+
 /** A page date to land on: deep link first, then the reader's bookmark, else the cover. */
 export function landingPage(pages, { requested = null, bookmark = null } = {}) {
   if (requested && pages.includes(requested)) return requested;
