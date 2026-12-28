@@ -76,9 +76,8 @@ export function renderPatchlog(stage, data = null) {
       </div>
       <aside class="pl-index pv-sheet" aria-label="${escapeHtml(contentsLabel())}">
         <header class="pl-titlecard"></header>
-        <section class="pl-grove-card" aria-labelledby="pl-grove-title">
+        <section class="pl-grove-card" aria-label="${escapeHtml(contentsLabel())}">
           <div class="pl-grove-head">
-            <h2 class="pl-grove-title" id="pl-grove-title"></h2>
             <div class="pl-years"></div>
           </div>
           <div class="pv-fit">
@@ -96,7 +95,6 @@ export function renderPatchlog(stage, data = null) {
   const sheet = room.querySelector('.pv-sheet');
   const titlecard = sheet.querySelector('.pl-titlecard');
   const groveCard = sheet.querySelector('.pl-grove-card');
-  const groveTitle = sheet.querySelector('.pl-grove-title');
   const yearsEl = sheet.querySelector('.pl-years');
   const grove = sheet.querySelector('.pl-grove');
   const readerEl = room.querySelector('#pl-reader');
@@ -127,7 +125,7 @@ export function renderPatchlog(stage, data = null) {
   }
 
   function renderGroveChrome() {
-    groveTitle.textContent = contentsLabel();
+    groveCard.setAttribute('aria-label', contentsLabel());
     const years = diaryYears(view.pages);
     const index = years.indexOf(view.year);
     if (view.year === null) {
