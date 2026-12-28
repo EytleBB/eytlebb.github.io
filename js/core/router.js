@@ -25,10 +25,8 @@ export function go(section, options = {}) {
 
 export function sectionUrl(section, search = '', entry = null) {
   const params = new URLSearchParams(search);
-  if (section === 'patchlog') {
-    params.delete('date');
-    if (entry) params.set('date', entry);
-  }
+  params.delete('date');
+  if (section === 'patchlog' && entry) params.set('date', entry);
   const query = params.toString();
   return pathForSection(section) + (query ? '?' + query : '');
 }
