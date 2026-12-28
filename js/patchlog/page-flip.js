@@ -465,6 +465,7 @@ export class PageFlip {
 
     this.under.style.display = '';
     this.wrap.style.display = '';
+    this.root.classList.add('is-turning');
     const corner = [dir * this.W, cy];
     this.turn = {
       fromK,
@@ -537,6 +538,7 @@ export class PageFlip {
     this.k = completed ? t.toK : t.fromK;
     this.activeDate = completed ? t.toDate : t.fromDate;
     this.turn = null;
+    this.root.classList.remove('is-turning');
     this.render({ notify: !silent && completed });
   }
 
@@ -880,6 +882,7 @@ export class PageFlip {
     this.destroyed = true;
     cancelAnimationFrame(this.raf);
     this.ro.disconnect();
+    this.root.classList.remove('is-turning');
     if (this.onKey) this.root.removeEventListener('keydown', this.onKey);
     this.book.remove();
   }

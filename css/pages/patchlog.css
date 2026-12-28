@@ -66,6 +66,7 @@ html[data-section="patchlog"] {
   --pl-serif:'Cormorant','Noto Serif CJK SC','Source Han Serif SC','Songti SC','STSong','Noto Serif',Georgia,serif;
 
   background-color:var(--pl-cloth-deep);
+  overflow-x:clip;
 }
 
 html[data-section="patchlog"][data-theme="day"] {
@@ -129,6 +130,7 @@ html[data-section="patchlog"][data-theme="day"] {
 /* ---------- Full-bleed bookcloth background (reaches behind top header & bottom footer) ---------- */
 html[data-section="patchlog"] body {
   background:var(--pl-cloth-deep);
+  overflow-x:clip;
 }
 html[data-section="patchlog"] .forest-scene { display:none; }
 html[data-section="patchlog"] .bg {
@@ -351,7 +353,7 @@ html[lang="en"] .pl-grove-title { letter-spacing:.06em; }
   max-width:1120px;
   height:min(calc(100svh - var(--header-h) - var(--footer-h) - 1.5rem), 47.5rem);
   margin:auto;
-  overflow:hidden;
+  overflow:visible;
   outline:none;
   display:flex;
   align-items:center;
@@ -359,7 +361,10 @@ html[lang="en"] .pl-grove-title { letter-spacing:.06em; }
   border-radius:6px;
   --pf-font:var(--font-log);
 }
+/* Lift the turning leaf above header, footer, and side panels without blocking resting chrome. */
+.pf.is-turning { z-index:calc(var(--z-header) + 5); }
 .pf:focus-visible { box-shadow:0 0 0 2px var(--pl-foil-soft); }
+.pf.is-turning:focus-visible { box-shadow:none; }
 
 .pf-book {
   position:relative;

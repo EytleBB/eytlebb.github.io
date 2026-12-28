@@ -114,10 +114,12 @@ test('patchlog assets, PageFlip reader wiring, seamless textures and standalone 
   assert.match(css, /stitchTiles='stitch'/);
   assert.match(css, /html\[data-section="patchlog"\] \.bg\b/);
   assert.match(css, /html\[data-section="patchlog"\] \.site-footer[\s\S]*?background:\s*transparent/);
+  assert.match(css, /\.pf\b[\s\S]*?overflow:\s*visible/);
+  assert.match(css, /\.pf\.is-turning\b[\s\S]*?z-index:/);
   assert.doesNotMatch(css, /\.pl-coil\b|\.pl-turns\b|\.pl-label\b|\.pl-open\b/);
 
   const view = read('js/views/patchlog.js');
-  assert.match(view, /import \{ PageFlip \} from '\.\.\/patchlog\/page-flip\.js'/);
+  assert.match(view, /import \{ PageFlip \} from '\.\.\/patchlog\/page-flip\.js(?:\?v=[^']+)?'/);
   assert.match(view, /keyboard:\s*false/);
   assert.match(view, /goToDate\(/);
   assert.doesNotMatch(view, /patchlog-archive|patchlog-flight|patchlog-index|components\/reader|notebook\.js/);

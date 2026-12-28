@@ -10,7 +10,7 @@ import {
   openingLine, splitParagraphs, stamp, trunkMonths, weekdayName,
 } from '../patchlog/diary-data.js';
 import { GROVE, groveMarkup } from '../patchlog/grove.js';
-import { PageFlip } from '../patchlog/page-flip.js';
+import { PageFlip } from '../patchlog/page-flip.js?v=patchlog-20261228e';
 
 const BOOKMARK_KEY = 'patchlog.page';
 const COVER = 'cover';
