@@ -1,19 +1,24 @@
-/* Patch Log view (/patchlog): the "目录" grove on the left, the PageFlip book reader on the right.
+/* Patch Log view (/patchlog): hardcover PageFlip diary with a loose-leaf kraft contents sheet
+   tucked inside the front endpaper that glides out onto the left desk (or into a top-left tab on narrow screens).
    First-time readers meet the closed cover; returning readers reopen at their bookmark. */
 import { state, readStored, writeStored } from '../core/state.js';
 import { t } from '../core/i18n.js';
 import { sectionUrl } from '../core/router.js';
-import { escapeHtml } from '../core/dom.js';
+import { escapeHtml, motionAllowed } from '../core/dom.js';
 import { loadLogDates, loadLogText } from '../data/loaders.js';
 import {
   bindPages, dateParts, diaryYears, inkCount, landingPage, monthName,
   openingLine, splitParagraphs, stamp, trunkMonths, weekdayName,
 } from '../patchlog/diary-data.js';
 import { GROVE, groveMarkup } from '../patchlog/grove.js';
-import { PageFlip } from '../patchlog/page-flip.js?v=patchlog-20261228e';
+import { PageFlip } from '../patchlog/page-flip.js?v=patchlog-20261228k';
 
 const BOOKMARK_KEY = 'patchlog.page';
 const COVER = 'cover';
+
+const clamp01 = value => Math.max(0, Math.min(1, value));
+const mix = (a, b, p) => a + (b - a) * p;
+const smoothstep = p => p * p * (3 - 2 * p);
 
 const chevron = dir => `<svg class="pl-chev" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="${dir === 'up' ? 'M6 15l6-6 6 6' : 'M6 9l6 6 6-6'}"/></svg>`;
 
@@ -33,6 +38,10 @@ function readerAriaLabel() {
   );
 }
 
+function contentsLabel() {
+  return t('目录', 'Contents', '목차');
+}
+
 export function renderPatchlog(stage, data = null) {
   const view = {
     pages: [],
@@ -45,47 +54,64 @@ export function renderPatchlog(stage, data = null) {
   };
   let destroyed = false;
   let loader = null;
+  let frameRaf = 0;
+  let want = 0;
+  let amt = 0;
   const cleanups = [];
   const requested = typeof data?.entry === 'string' ? data.entry : null;
+  const narrow = matchMedia('(max-width: 959px), (orientation: portrait)');
 
   stage.innerHTML = `
     <div class="pl-room" data-status="loading">
+      <svg class="pv-defs" width="0" height="0" aria-hidden="true"></svg>
       <div class="pl-desk">
-        <aside class="pl-index">
-          <header class="pl-titlecard"></header>
-          <section class="pl-grove-card" aria-labelledby="pl-grove-title">
-            <div class="pl-grove-head">
-              <h2 class="pl-grove-title" id="pl-grove-title"></h2>
-              <div class="pl-years"></div>
-            </div>
-            <div class="pl-grove" style="--pl-grove-ratio:${GROVE.width} / ${GROVE.height}">
-              <div class="pl-grove-wait" aria-hidden="true"></div>
-            </div>
-          </section>
-        </aside>
         <section class="pl-reading">
           <div class="pf" id="pl-reader" tabindex="0" aria-label="${escapeHtml(readerAriaLabel())}"></div>
+          <div class="pl-error-slot" hidden></div>
           <p class="visually-hidden pl-announce" aria-live="polite"></p>
         </section>
       </div>
+      <aside class="pl-index pv-sheet" aria-label="${escapeHtml(contentsLabel())}">
+        <header class="pl-titlecard"></header>
+        <section class="pl-grove-card" aria-labelledby="pl-grove-title">
+          <div class="pl-grove-head">
+            <h2 class="pl-grove-title" id="pl-grove-title"></h2>
+            <div class="pl-years"></div>
+          </div>
+          <div class="pv-fit">
+            <div class="pl-grove" style="--pl-grove-ratio:${GROVE.width} / ${GROVE.height}">
+              <div class="pl-grove-wait" aria-hidden="true"></div>
+            </div>
+          </div>
+        </section>
+      </aside>
+      <div class="pv-scrim" aria-hidden="true"></div>
+      <button type="button" class="pv-tab" aria-expanded="false"></button>
     </div>`;
 
   const room = stage.querySelector('.pl-room');
-  const titlecard = room.querySelector('.pl-titlecard');
-  const groveTitle = room.querySelector('.pl-grove-title');
-  const yearsEl = room.querySelector('.pl-years');
-  const grove = room.querySelector('.pl-grove');
-  const reading = room.querySelector('.pl-reading');
+  const defsHost = room.querySelector('.pv-defs');
+  const sheet = room.querySelector('.pv-sheet');
+  const titlecard = sheet.querySelector('.pl-titlecard');
+  const groveTitle = sheet.querySelector('.pl-grove-title');
+  const yearsEl = sheet.querySelector('.pl-years');
+  const grove = sheet.querySelector('.pl-grove');
   const readerEl = room.querySelector('#pl-reader');
+  const errorSlot = room.querySelector('.pl-error-slot');
   const announce = room.querySelector('.pl-announce');
+  const scrim = room.querySelector('.pv-scrim');
+  const tab = room.querySelector('.pv-tab');
 
   /* ---------- Copy ---------- */
   function renderTitle() {
     titlecard.innerHTML = `<h1 class="pl-title">${escapeHtml(t('斑驳日志', 'Patch Log', '얼룩 일지'))}</h1>`;
+    const label = contentsLabel();
+    sheet.setAttribute('aria-label', label);
+    tab.textContent = label;
   }
 
   function renderGroveChrome() {
-    groveTitle.textContent = t('目录', 'Contents', '목차');
+    groveTitle.textContent = contentsLabel();
     const years = diaryYears(view.pages);
     const index = years.indexOf(view.year);
     if (view.year === null) {
@@ -98,6 +124,21 @@ export function renderPatchlog(stage, data = null) {
     } else {
       yearsEl.innerHTML = `<span class="pl-year">${view.year}</span>`;
     }
+  }
+
+  function ghostMarkup() {
+    const clone = sheet.cloneNode(true);
+    clone.removeAttribute('style');
+    clone.classList.remove('is-flying', 'is-modal');
+    clone.classList.add('pv-ghost');
+    clone.setAttribute('aria-hidden', 'true');
+    clone.querySelectorAll('defs, button, .pl-tip').forEach(node => node.remove());
+    clone.querySelectorAll('[id]').forEach(node => node.removeAttribute('id'));
+    return clone.outerHTML;
+  }
+
+  function syncGhost() {
+    if (view.pageFlip) view.pageFlip.setEndpaper(ghostMarkup());
   }
 
   function renderGrove() {
@@ -118,6 +159,9 @@ export function renderPatchlog(stage, data = null) {
             aria-label="${escapeHtml(`${stamp(spot.date)} ${weekdayName(spot.date, state.lang)} · ${inkLabel(view.counts.get(spot.date))}`)}"></button>`).join('')}
       </div>
       <div class="pl-tip" role="tooltip" hidden></div>`;
+    // Hoist <defs> once into .pv-defs so both the live sheet and endpaper ghost share unique SVG IDs.
+    const embeddedDefs = grove.querySelector('svg defs');
+    if (embeddedDefs) defsHost.replaceChildren(embeddedDefs);
     syncCurrent();
   }
 
@@ -139,7 +183,7 @@ export function renderPatchlog(stage, data = null) {
   }
 
   function renderCover() {
-    return `<div class="pl-cover"><div class="pl-cover-art" aria-hidden="true"></div></div>`;
+    return '<div class="pl-cover"><div class="pl-cover-art" aria-hidden="true"></div></div>';
   }
 
   /* ---------- State sync ---------- */
@@ -153,6 +197,7 @@ export function renderPatchlog(stage, data = null) {
       grove.querySelector(`[data-month-label="${dateParts(current).month}"]`)?.classList.add('is-current');
       grove.querySelector(`.pl-hot[data-date="${current}"]`)?.setAttribute('aria-current', 'page');
     }
+    syncGhost();
   }
 
   function onPageChange(_k, _total, info) {
@@ -174,18 +219,108 @@ export function renderPatchlog(stage, data = null) {
 
   function turnTo(target) {
     if (!view.pageFlip) return;
+    want = 0;
     if (target === 'first') target = view.pages[0];
     else if (target === 'latest') target = view.pages[view.pages.length - 1];
     else if (target === COVER) target = null;
     view.pageFlip.goToDate(target);
   }
 
-  function bringBookIntoView() {
-    const rect = reading.getBoundingClientRect();
-    const header = document.getElementById('site-header')?.offsetHeight || 56;
-    if (rect.top < header || rect.top > innerHeight * 0.6) {
-      reading.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth', block: 'start' });
+  /* ---------- Loose-leaf sheet animation loop ---------- */
+  function sheetState(flip, k) {
+    return flip.single ? { o: k ? 1 : 0, out: 1 } : { o: k ? 1 : 0, out: k > 2 ? 1 : 0 };
+  }
+
+  function tickSheet() {
+    if (destroyed) return;
+    frameRaf = requestAnimationFrame(tickSheet);
+    const flip = view.pageFlip;
+    if (!flip || !flip.W) return;
+
+    let { o, out } = sheetState(flip, flip.k);
+    const turn = flip.turn;
+    const coverTurn = Boolean(turn && Math.min(turn.fromK, turn.toK) === 0);
+    if (turn) {
+      const p = clamp01((flip.W - turn.cur[0]) / (2 * flip.W));
+      const fromS = sheetState(flip, Math.min(turn.fromK, turn.toK));
+      const toS = sheetState(flip, Math.max(turn.fromK, turn.toK));
+      o = coverTurn && !flip.single ? 0 : mix(fromS.o, toS.o, clamp01((p - 0.8) / 0.2));
+      out = mix(fromS.out, toS.out, smoothstep(clamp01(p * 1.5)));
     }
+
+    const small = narrow.matches || flip.single;
+    const pw = flip.W * flip.scale;
+    const ph = flip.H * flip.scale;
+    const w = pw * 0.86;
+    const h = ph * 0.86;
+    const gap = 18;
+
+    readerEl.style.transform = small ? '' : `translateX(${(flip.single ? 0 : clamp01(out)) * (w + gap) / 2}px)`;
+    room.classList.toggle('pv-cover-turn', coverTurn);
+    room.style.setProperty('--g-w', `${w}px`);
+    room.style.setProperty('--g-h', `${h}px`);
+    room.style.setProperty('--g-k', String(1 / flip.scale));
+
+    const bookRect = flip.book.getBoundingClientRect();
+    const left = bookRect.left - flip.shift * flip.scale;
+    sheet.style.width = `${w}px`;
+    sheet.style.height = `${h}px`;
+
+    if (!small || out < 0.5) want = 0;
+    if (!motionAllowed()) {
+      amt = want;
+    } else {
+      amt += (want - amt) * 0.18;
+      if (Math.abs(want - amt) < 0.002) amt = want;
+    }
+
+    const c = clamp01(out);
+    const arc = Math.sin(Math.PI * c);
+    let x = left + pw * 0.07;
+    let y = bookRect.top + ph * 0.07;
+    let s = 1;
+    let angle = 0;
+    let alpha = o;
+
+    if (small) {
+      const headerBottom = document.getElementById('site-header')?.getBoundingClientRect().bottom || 54;
+      const tabW = tab.offsetWidth || 58;
+      const tx = left + 6;
+      const ty = Math.max(headerBottom + 8, bookRect.top - 40);
+      x = mix(x, tx, c);
+      y = mix(y, ty, c) - arc * 20;
+      s = mix(1, tabW / w, c);
+      angle = mix(-2.5, 0, c) - 4 * arc;
+      alpha = o * clamp01((1 - c) * 5);
+
+      const topSpace = headerBottom + 12;
+      const big = Math.min((innerWidth - 24) / w, (innerHeight - topSpace - 24) / h, 1.25);
+      x = mix(x, (innerWidth - w * big) / 2, amt);
+      y = mix(y, topSpace + (innerHeight - topSpace - 24 - h * big) / 2, amt);
+      s = mix(s, big, amt);
+      alpha = Math.max(alpha, clamp01(amt * 3));
+
+      tab.style.transform = `translate(${tx}px,${ty}px)`;
+      tab.style.opacity = String(o * clamp01((c - 0.8) * 5) * (1 - amt));
+      tab.style.visibility = o * c > 0.85 && amt < 0.5 ? 'visible' : 'hidden';
+      tab.setAttribute('aria-expanded', want ? 'true' : 'false');
+    } else {
+      x = mix(x, left - w - gap, out);
+      y -= arc * 24;
+      angle = mix(-2.5, 1.5, c) - 4 * arc;
+      tab.style.visibility = 'hidden';
+      tab.setAttribute('aria-expanded', 'false');
+    }
+
+    sheet.classList.toggle('is-flying', !small && !coverTurn && Boolean(turn) && out < 0.98);
+    sheet.classList.toggle('is-modal', small && (want > 0 || amt > 0.02));
+    sheet.style.transform = `translate(${x}px,${y}px) scale(${s}) translate(${w * 0.2}px,${h * 0.85}px) rotate(${angle * (1 - amt)}deg) translate(${-w * 0.2}px,${-h * 0.85}px)`;
+    sheet.style.opacity = String(alpha);
+    sheet.style.display = alpha > 0.01 ? 'flex' : 'none';
+    sheet.style.boxShadow = `${4 + 4 * arc}px ${8 + 8 * arc}px ${16 + 10 * arc}px rgba(0,0,0,.3)`;
+    sheet.style.pointerEvents = alpha > 0.9 && !turn ? 'auto' : 'none';
+    scrim.style.opacity = String(amt * 0.45);
+    scrim.style.pointerEvents = want ? 'auto' : 'none';
   }
 
   /* ---------- Tooltip ---------- */
@@ -222,14 +357,25 @@ export function renderPatchlog(stage, data = null) {
     if (hot) {
       hideTip();
       turnTo(hot.dataset.date);
-      if (matchMedia('(max-width: 959px)').matches) bringBookIntoView();
       return;
     }
     const yearStep = event.target.closest('[data-year-step]');
     if (yearStep) {
       const years = diaryYears(view.pages);
       const next = years[years.indexOf(view.year) + Number(yearStep.dataset.yearStep)];
-      if (next) { view.year = next; renderGroveChrome(); renderGrove(); }
+      if (next) {
+        view.year = next;
+        renderGroveChrome();
+        renderGrove();
+      }
+      return;
+    }
+    if (event.target.closest('.pv-tab')) {
+      want = 1;
+      return;
+    }
+    if (event.target === scrim) {
+      want = 0;
     }
   });
   grove.addEventListener('pointerover', event => {
@@ -249,12 +395,19 @@ export function renderPatchlog(stage, data = null) {
     if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
     if (event.target.closest?.('input, textarea, select, [contenteditable="true"]')) return;
     if (document.getElementById('overlay-root')?.childElementCount) return;
+    if (event.key === 'Escape' && want) {
+      event.preventDefault();
+      want = 0;
+      return;
+    }
     if (!view.pageFlip) return;
     if (event.key === 'ArrowRight' || event.key === 'PageDown') {
       event.preventDefault();
+      want = 0;
       view.pageFlip.next();
     } else if (event.key === 'ArrowLeft' || event.key === 'PageUp') {
       event.preventDefault();
+      want = 0;
       view.pageFlip.prev();
     }
   };
@@ -270,6 +423,8 @@ export function renderPatchlog(stage, data = null) {
     view.texts.clear();
     view.counts.clear();
     view.maxCount = 0;
+    errorSlot.hidden = true;
+    errorSlot.innerHTML = '';
     room.dataset.status = 'loading';
     renderTitle();
     renderGroveChrome();
@@ -292,12 +447,18 @@ export function renderPatchlog(stage, data = null) {
     const landing = landingPage(view.pages, { requested, bookmark: stored === COVER ? null : stored });
     view.year = dateParts(landing || view.pages[view.pages.length - 1]).year;
 
+    // Render grove first so .pv-defs and ghostMarkup() are ready before mounting PageFlip.
+    renderTitle();
+    renderGroveChrome();
+    renderGrove();
+
     const fontReadyAlready = document.fonts?.check?.('17px PatchFont') ?? true;
     view.pageFlip?.destroy();
     readerEl.innerHTML = '';
     view.pageFlip = new PageFlip(readerEl, {
       chapters: buildChapters(),
       cover: renderCover(),
+      endpaper: ghostMarkup(),
       onChange: onPageChange,
       keyboard: false,
       label: readerAriaLabel(),
@@ -312,10 +473,10 @@ export function renderPatchlog(stage, data = null) {
 
     view.status = 'ready';
     room.dataset.status = 'ready';
-    renderTitle();
-    renderGroveChrome();
-    renderGrove();
     syncCurrent();
+    cancelAnimationFrame(frameRaf);
+    tickSheet();
+
     if (landing) {
       writeStored(BOOKMARK_KEY, landing);
       history.replaceState({ ...(history.state || {}), section: 'patchlog', entry: landing }, '', sectionUrl('patchlog', location.search, landing));
@@ -327,18 +488,25 @@ export function renderPatchlog(stage, data = null) {
   function fail(empty = false) {
     view.status = 'error';
     room.dataset.status = 'error';
+    cancelAnimationFrame(frameRaf);
     view.pageFlip?.destroy();
     view.pageFlip = null;
-    grove.innerHTML = `
+    sheet.style.display = 'none';
+    tab.style.visibility = 'hidden';
+    scrim.style.opacity = '0';
+    scrim.style.pointerEvents = 'none';
+    readerEl.style.transform = '';
+    readerEl.dataset.state = 'cover';
+    readerEl.innerHTML = `<div class="pf-book is-static"><div class="pf-page right is-cover">${renderCover()}</div></div>`;
+    errorSlot.hidden = false;
+    errorSlot.innerHTML = `
       <div class="pl-grove-error">
         <p>${escapeHtml(empty
           ? t('日记本还是空的。', 'The diary is still empty.', '일지가 아직 비어 있습니다.')
           : t('目录暂时无法读取。', 'The contents could not be loaded.', '목차를 불러오지 못했습니다.'))}</p>
         ${empty ? '' : `<button type="button" class="pl-chip" data-retry>${escapeHtml(t('重试', 'Retry', '다시 시도'))}</button>`}
       </div>`;
-    grove.querySelector('[data-retry]')?.addEventListener('click', () => load());
-    readerEl.dataset.state = 'cover';
-    readerEl.innerHTML = `<div class="pf-book is-static"><div class="pf-page right is-cover">${renderCover()}</div></div>`;
+    errorSlot.querySelector('[data-retry]')?.addEventListener('click', () => load());
   }
 
   load();
@@ -353,10 +521,12 @@ export function renderPatchlog(stage, data = null) {
         if ([...view.texts.values()].some(text => typeof text !== 'string')) {
           view.pageFlip.setChapters(buildChapters());
         }
+        syncGhost();
       }
     },
     destroy() {
       destroyed = true;
+      cancelAnimationFrame(frameRaf);
       loader?.abort();
       view.pageFlip?.destroy();
       view.pageFlip = null;

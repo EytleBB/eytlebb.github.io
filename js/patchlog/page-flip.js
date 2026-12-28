@@ -81,6 +81,8 @@ export class PageFlip {
     this.wrap = document.createElement('div');
     this.wrap.className = 'pf-wrap';
     this.wrap.append(this.flap);
+    this.edge = null;
+    this.strip = null;
 
     this.measure = makePageEl();
     this.measure.style.visibility = 'hidden';
@@ -406,6 +408,14 @@ export class PageFlip {
 
   render({ notify = true } = {}) {
     if (!this.slots.length) return;
+    for (const el of [this.front, this.flap]) {
+      el.style.filter = '';
+      el.style.visibility = '';
+    }
+    this.front.style.transform = '';
+    if (this.edge) this.edge.style.display = 'none';
+    if (this.strip) this.strip.style.display = 'none';
+
     const closed = this.hasCover && this.k === 0;
     const hideLeft = this.single || closed;
     this.left.style.display = hideLeft ? 'none' : '';
@@ -542,9 +552,77 @@ export class PageFlip {
     this.render({ notify: !silent && completed });
   }
 
-  draw() {
+  drawCoverFlip() {
     const { W, H } = this;
     const t = this.turn;
+    const o = clamp((W - t.cur[0]) / (2 * W), 0, 1);
+    const deg = o * 180;
+    const open = deg >= 90;
+    if (t.touchesCover) {
+      this.shift = -(W / 2) * (1 - o);
+      this.applyBookTransform();
+    }
+    const hinge = W * 0.055;
+    // After 90°, retract the hinge back to the spine so the opened endpaper aligns cleanly.
+    const a = hinge * (1 - Math.max(0, (deg - 90) / 90));
+    const depth = W * 0.011 * Math.min(1, (180 - deg) / 25);
+    const turn = (x, y = H / 2) =>
+      `translateX(${x}px) translateY(${y}px) perspective(${W * 7}px) rotateY(${-deg}deg) translateY(${-y}px)`;
+    const dim = `brightness(${1 - 0.3 * Math.sin(o * Math.PI)})`;
+
+    if (!this.edge) {
+      this.edge = document.createElement('div');
+      this.edge.className = 'pv-edge';
+      this.edge.setAttribute('aria-hidden', 'true');
+      this.book.append(this.edge);
+      this.strip = this.front.cloneNode(true);
+      this.strip.setAttribute('aria-hidden', 'true');
+      this.strip.style.pointerEvents = 'none';
+      this.book.insertBefore(this.strip, this.front);
+    }
+
+    this.front.style.transformOrigin = '0 0';
+    this.flap.style.transformOrigin = '0 0';
+    this.front.style.clipPath = `inset(0 0 0 ${hinge}px)`;
+    this.flap.style.clipPath = 'none';
+    this.front.style.visibility = open ? 'hidden' : '';
+    this.front.style.transform = `${turn(hinge)} translateX(${-hinge}px)`;
+    this.front.style.filter = dim;
+
+    this.wrap.style.display = open ? '' : 'none';
+    this.flap.style.transform = `${turn(a)} translateZ(${-depth}px) scaleX(${(W - a) / W}) rotateY(180deg) translateX(${-W}px)`;
+    this.flap.style.filter = dim;
+
+    Object.assign(this.strip.style, {
+      display: '',
+      left: this.front.style.left,
+      width: this.front.style.width,
+      height: this.front.style.height,
+      visibility: '',
+      transform: '',
+      filter: '',
+      clipPath: `inset(0 ${W - (open ? a : hinge)}px 0 0)`,
+    });
+    this.shade(this.under);
+    this.shade(this.flap);
+    Object.assign(this.edge.style, {
+      display: 'block',
+      left: this.front.style.left || `${this.front.offsetLeft}px`,
+      top: '3px',
+      width: `${depth}px`,
+      height: `${H - 6}px`,
+      transform: `${turn(open ? a : hinge, H / 2 - 3)} translateX(${W - (open ? a : hinge)}px) rotateY(90deg)`,
+      filter: dim,
+    });
+  }
+
+  draw() {
+    const t = this.turn;
+    if (this.hasCover && Math.min(t.fromK, t.toK) === 0) {
+      this.drawCoverFlip();
+      return;
+    }
+    const { W, H } = this;
     const cy = t.cy;
     let [x, y] = t.cur;
 
@@ -735,8 +813,19 @@ export class PageFlip {
 
   setCover(markup) {
     this.coverMarkup = markup;
+    if (this.strip) {
+      this.strip.remove();
+      this.strip = null;
+    }
     if (this.isCover() && !this.turn) {
       this.setSlot(this.front, this.slotAt(this.single ? 0 : 1), 'right');
+    }
+  }
+
+  setEndpaper(markup) {
+    this.endpaperMarkup = markup;
+    if (!this.single && !this.turn && this.hasCover && this.k === 2) {
+      this.setSlot(this.left, this.slotAt(2), 'left');
     }
   }
 
@@ -883,6 +972,8 @@ export class PageFlip {
     cancelAnimationFrame(this.raf);
     this.ro.disconnect();
     this.root.classList.remove('is-turning');
+    this.edge?.remove();
+    this.strip?.remove();
     if (this.onKey) this.root.removeEventListener('keydown', this.onKey);
     this.book.remove();
   }

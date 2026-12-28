@@ -1,7 +1,8 @@
 /* ============================================================
    Patch Log (/patchlog) — a quiet reading room.
-   Left: title + "目录" grove (one birch trunk per month).
-   Right: the PageFlip curled-page book reader with Day/Night covers.
+   Hardcover PageFlip diary with a loose-leaf kraft contents sheet
+   tucked inside the front endpaper that glides out onto the left desk
+   (or into a top-left tab on narrow/portrait screens).
    The bookcloth desk extends behind the header and footer, and on desktop
    the whole room fits inside a single viewport with no page scroll.
    ============================================================ */
@@ -22,15 +23,17 @@ html[data-section="patchlog"] {
   --pl-foil-soft:rgba(212,178,122,.40);
   --pl-foil-faint:rgba(212,178,122,.16);
   --pl-foil-fill:rgba(212,178,122,.14);
-  --pl-panel:rgba(6,10,15,.34);
   --pl-plate-top:#0b121a;
-  --pl-plate-bot:#070c12;
   --pl-guide:rgba(212,178,122,.11);
 
   --pl-paper-light:#efe7d3;
   --pl-board:#1c2734;
   --pl-ink:#292930;
   --pl-ink-soft:#655e50;
+
+  --pv-board:#2b3945;
+  --pv-edge:#1d2831;
+  --pv-grain:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.75' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .45 0 0 0 0 .38 0 0 0 0 .22 .22 0 0 0 -.06'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
 
   --pf-paper:#ebe2cc;
   --pf-paper-hi:#f2ead6;
@@ -45,19 +48,9 @@ html[data-section="patchlog"] {
   --pf-shadow:rgba(0,0,0,.48);
   --pf-endpaper:#1a2531;
 
-  --pl-bark-rim:#90979a;
-  --pl-bark-lit:#ecebe4;
-  --pl-bark-lit-w:#f0ece2;
-  --pl-bark-mid:#d2d3cd;
-  --pl-bark-mid-w:#dad3c5;
-  --pl-bark-mid-c:#c8cdcc;
-  --pl-bark-shade:#92989a;
-  --pl-bark-shade-c:#848d92;
-  --pl-bark-rim-dark:#4c555c;
-  --pl-bark-line:rgba(8,14,20,.46);
   --pl-bark-peel:#8a7254;
   --pl-lenticel:rgba(48,52,54,.36);
-  --pl-patch:#171615;
+  --pl-patch:#423a30;
   --pl-patch-rim:rgba(104,76,48,.52);
   --pl-patch-warm:#7d644c;
   --pl-patch-hover:#5c3a1f;
@@ -85,15 +78,14 @@ html[data-section="patchlog"][data-theme="day"] {
   --pl-foil-soft:rgba(99,68,22,.46);
   --pl-foil-faint:rgba(68,54,30,.22);
   --pl-foil-fill:rgba(99,68,22,.14);
-  --pl-panel:rgba(246,244,236,.36);
-  --pl-plate-top:#516056;
-  --pl-plate-bot:#424f46;
-  --pl-guide:rgba(244,240,228,.14);
 
   --pl-paper-light:#fbf8ee;
   --pl-board:#3c4a41;
   --pl-ink:#22242b;
   --pl-ink-soft:#615a4c;
+
+  --pv-board:#8ba3b3;
+  --pv-edge:#6c8290;
 
   --pf-paper:#fdf8e5;
   --pf-paper-hi:#fff8e5;
@@ -108,19 +100,9 @@ html[data-section="patchlog"][data-theme="day"] {
   --pf-shadow:rgba(10,30,28,.25);
   --pf-endpaper:#3c4a41;
 
-  --pl-bark-rim:#a7aba5;
-  --pl-bark-lit:#fdfcf7;
-  --pl-bark-lit-w:#faf5ea;
-  --pl-bark-mid:#ecebe3;
-  --pl-bark-mid-w:#ebe3d3;
-  --pl-bark-mid-c:#e2e6e1;
-  --pl-bark-shade:#b6b8b1;
-  --pl-bark-shade-c:#a6ada7;
-  --pl-bark-rim-dark:#707770;
-  --pl-bark-line:rgba(24,32,26,.38);
   --pl-bark-peel:#9b805c;
   --pl-lenticel:rgba(58,60,58,.34);
-  --pl-patch:#1d1b19;
+  --pl-patch:#423a30;
   --pl-patch-rim:rgba(116,84,52,.52);
   --pl-patch-warm:#846a50;
   --pl-patch-hover:#643d1d;
@@ -197,84 +179,185 @@ html[data-section="patchlog"]:not(.site-horror) .site-footer .container { color:
 html[data-section="patchlog"]:not(.site-horror) .site-footer .footer-links a { color:var(--pl-text-2); }
 html[data-section="patchlog"]:not(.site-horror) .site-footer .footer-links a:hover { color:var(--pl-text-1); }
 
-/* ---------- Layout: single-viewport reading desk on desktop ---------- */
+/* ---------- Layout: single-viewport reading desk ---------- */
 .pl-room {
   position:relative;
   flex:1 1 auto;
   display:flex;
   align-items:center;
   justify-content:center;
-  padding:var(--header-h) clamp(1.25rem, 3vw, 3.25rem) 0;
+  padding:var(--header-h) clamp(1rem, 2.5vw, 2.5rem) 0;
   color:var(--pl-text-1);
 }
 .pl-desk {
-  display:grid;
-  grid-template-columns:minmax(17.5rem, 21.5rem) minmax(0, 1fr);
-  gap:clamp(1.5rem, 2.8vw, 2.75rem);
-  align-items:center;
+  display:block;
   width:100%;
-  max-width:82rem;
+  max-width:90rem;
   padding-block:clamp(.35rem, 1vh, .75rem);
 }
-.pl-index { display:flex; flex-direction:column; gap:clamp(.65rem, 1.3vh, 1rem); min-width:0; }
 
-/* Panels: bookplate frame with double hairline and gilt corner ticks. */
-.pl-titlecard,
-.pl-grove-card {
-  position:relative;
-  background:var(--pl-panel);
-  box-shadow:
-    inset 0 0 0 1px var(--pl-foil-faint),
-    inset 0 0 0 5px transparent,
-    inset 0 0 0 6px var(--pl-foil-faint);
-}
-.pl-titlecard::before,
-.pl-grove-card::before {
-  content:''; position:absolute; inset:9px; pointer-events:none;
-  background:
-    linear-gradient(var(--pl-foil-soft),var(--pl-foil-soft)) top left / 9px 1px no-repeat,
-    linear-gradient(var(--pl-foil-soft),var(--pl-foil-soft)) top left / 1px 9px no-repeat,
-    linear-gradient(var(--pl-foil-soft),var(--pl-foil-soft)) top right / 9px 1px no-repeat,
-    linear-gradient(var(--pl-foil-soft),var(--pl-foil-soft)) top right / 1px 9px no-repeat,
-    linear-gradient(var(--pl-foil-soft),var(--pl-foil-soft)) bottom left / 9px 1px no-repeat,
-    linear-gradient(var(--pl-foil-soft),var(--pl-foil-soft)) bottom left / 1px 9px no-repeat,
-    linear-gradient(var(--pl-foil-soft),var(--pl-foil-soft)) bottom right / 9px 1px no-repeat,
-    linear-gradient(var(--pl-foil-soft),var(--pl-foil-soft)) bottom right / 1px 9px no-repeat;
+/* Shared hidden SVG <defs> for birch bark gradients/filters across live sheet and endpaper ghost */
+.pv-defs {
+  position:absolute;
+  width:0;
+  height:0;
+  pointer-events:none;
 }
 
-.pl-titlecard { padding:clamp(.72rem, 1.3vh, 1rem) 1.35rem; }
+/* ---------- Loose-leaf kraft contents sheet ("目录") ---------- */
+.pv-sheet.pl-index,
+.pv-defs {
+  --pl-bark-rim:#a8997a;
+  --pl-bark-lit:#fdfaf1;
+  --pl-bark-lit-w:#fcf7ea;
+  --pl-bark-mid:#f1ebda;
+  --pl-bark-mid-w:#f0e7d0;
+  --pl-bark-mid-c:#ebe9da;
+  --pl-bark-shade:#d3cab1;
+  --pl-bark-shade-c:#c9c6b2;
+  --pl-bark-rim-dark:#94855f;
+}
+.pv-sheet.pl-index {
+  position:fixed;
+  left:0;
+  top:0;
+  margin:0;
+  z-index:25;
+  display:none;
+  flex-direction:column;
+  gap:clamp(.3rem, .7vh, .55rem);
+  min-width:0;
+  padding:18px 14px;
+  border-radius:0;
+  transform-origin:0 0;
+  --pl-text-1:#35260f;
+  --pl-text-2:#4e3a1d;
+  --pl-text-3:#634d2b;
+  --pl-foil:#4f340c;
+  --pl-halo:#8c2f20;
+  --pl-foil-soft:rgba(80,55,25,.42);
+  --pl-foil-faint:rgba(80,55,25,.18);
+  --pl-foil-fill:rgba(80,55,25,.14);
+  --pl-bark-line:rgba(90,75,45,.35);
+  --pl-patch:#423a30;
+  --pl-guide:rgba(80,55,25,.28);
+  background:var(--pv-grain), var(--pv-grain), linear-gradient(160deg, #dcc8a2, #cab187);
+  color:var(--pl-text-1);
+  box-shadow:4px 8px 16px rgba(0,0,0,.3);
+}
+.pv-sheet.pl-index::after {
+  content:"";
+  position:absolute;
+  inset:9px;
+  border:1px solid rgba(80,55,25,.45);
+  pointer-events:none;
+}
+html[data-theme="night"] .pv-sheet.pl-index { filter:brightness(.84); }
+.pv-sheet.pl-index.is-flying { z-index:calc(var(--z-header) + 6); }
+.pv-sheet.pl-index.is-modal { z-index:calc(var(--z-header) + 9); }
+
+/* Static ghost copy pasted onto the front endpaper during the 3D hardcover flip */
+.pv-sheet.pl-index.pv-ghost {
+  position:absolute;
+  left:7%;
+  top:7%;
+  width:var(--g-w);
+  height:var(--g-h);
+  z-index:auto;
+  display:none;
+  pointer-events:none;
+  transform-origin:0 0;
+  transform:
+    scale(var(--g-k))
+    translate(calc(var(--g-w) * .2), calc(var(--g-h) * .85))
+    rotate(-2.5deg)
+    translate(calc(var(--g-w) * -.2), calc(var(--g-h) * -.85));
+}
+.pv-cover-turn .pv-sheet.pl-index.pv-ghost { display:flex; }
+
+.pv-scrim {
+  position:fixed;
+  inset:0;
+  z-index:calc(var(--z-header) + 8);
+  background:#000;
+  opacity:0;
+  pointer-events:none;
+}
+.pv-tab {
+  position:fixed;
+  left:0;
+  top:0;
+  z-index:15;
+  min-width:58px;
+  height:34px;
+  padding:0 11px;
+  border-radius:0;
+  background:var(--pv-grain), #d5bf97;
+  color:#35260f;
+  font:400 13px/1 var(--pl-serif);
+  letter-spacing:.08em;
+  box-shadow:0 3px 10px rgba(0,0,0,.26), inset 0 0 0 1px rgba(80,55,25,.35);
+  visibility:hidden;
+  white-space:nowrap;
+}
+html[data-theme="night"] .pv-tab { filter:brightness(.84); }
+html.menu-open :is(.pv-sheet, .pv-tab, .pv-scrim) {
+  visibility:hidden !important;
+  pointer-events:none !important;
+}
+
+.pl-titlecard { padding:.25rem .45rem .15rem; }
 .pl-title {
   margin:0;
-  font:400 clamp(1.75rem, 2.3vw, 2.25rem)/1.12 var(--pl-serif);
-  letter-spacing:.1em; color:var(--pl-text-1);
+  font:400 clamp(1.35rem, 2vw, 1.95rem)/1.12 var(--pl-serif);
+  letter-spacing:.1em;
+  color:var(--pl-text-1);
 }
 html[lang="en"] .pl-title { letter-spacing:-.01em; }
 
-/* ---------- Grove ("目录") ---------- */
-.pl-grove-card { padding:clamp(.72rem, 1.3vh, .95rem) 1.05rem clamp(.68rem, 1.2vh, .88rem); }
-.pl-grove-head { display:flex; align-items:center; justify-content:space-between; gap:1rem; margin-bottom:.4rem; }
-.pl-grove-title {
-  font:400 1.15rem/1.2 var(--pl-serif);
-  letter-spacing:.16em; color:var(--pl-text-1);
+/* ---------- Grove ("目录") inside the kraft sheet ---------- */
+.pl-grove-card {
+  flex:1;
+  min-height:0;
+  display:flex;
+  flex-direction:column;
+  padding:.15rem .35rem .25rem;
 }
-html[lang="en"] .pl-grove-title { letter-spacing:.06em; }
+.pl-grove-head {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:.75rem;
+  margin-bottom:.3rem;
+}
+.pl-grove-title {
+  font:400 1.05rem/1.2 var(--pl-serif);
+  letter-spacing:.14em;
+  color:var(--pl-text-1);
+}
+html[lang="en"] .pl-grove-title { letter-spacing:.05em; }
 .pl-years { display:flex; align-items:center; gap:.15rem; }
-.pl-year { font:400 .9rem/1 var(--font-log); letter-spacing:.06em; color:var(--pl-foil); padding:0 .2rem; }
+.pl-year { font:400 .88rem/1 var(--font-log); letter-spacing:.06em; color:var(--pl-foil); padding:0 .2rem; }
 .pl-year-step {
-  display:grid; place-items:center; width:1.75rem; height:1.75rem; border-radius:50%; color:var(--pl-text-2);
+  display:grid; place-items:center; width:1.65rem; height:1.65rem; border-radius:50%; color:var(--pl-text-2);
   transition:color var(--t-fast), background var(--t-fast);
 }
 .pl-year-step .pl-chev { transform:rotate(90deg); }
 .pl-year-step:not(:disabled):hover { color:var(--pl-text-1); background:var(--pl-foil-fill); }
 .pl-year-step:disabled { opacity:.36; cursor:default; }
 
-.pl-chev { width:.95rem; height:.95rem; fill:none; stroke:currentColor; stroke-width:1.65; stroke-linecap:round; stroke-linejoin:round; flex:none; }
+.pl-chev { width:.9rem; height:.9rem; fill:none; stroke:currentColor; stroke-width:1.65; stroke-linecap:round; stroke-linejoin:round; flex:none; }
 
-/* Explicit aspect-locked box keeps the SVG and percentage hotspots aligned at every viewport height. */
-.pl-grove {
+.pv-fit {
+  flex:1;
+  min-height:0;
+  display:grid;
+  place-items:center;
+  container-type:size;
+}
+.pv-fit .pl-grove {
   position:relative;
-  --pl-grove-h:clamp(13rem, calc(100svh - var(--header-h) - var(--footer-h) - 13rem), 28rem);
-  width:min(100%, calc(var(--pl-grove-h) * 400 / 452));
+  width:min(100cqw, calc(100cqh * 400 / 452));
   aspect-ratio:400 / 452;
   margin-inline:auto;
 }
@@ -285,16 +368,23 @@ html[lang="en"] .pl-grove-title { letter-spacing:.06em; }
   animation:pl-breathe 1.8s ease-in-out infinite;
 }
 @keyframes pl-breathe { 50% { opacity:.42; } }
-.pl-grove-error { position:absolute; inset:0; display:grid; place-content:center; justify-items:center; gap:.8rem; text-align:center; color:var(--pl-text-2); font-size:.875rem; }
 
-.pl-plate { fill:var(--pl-plate-top); }
-.pl-plate-border { fill:none; stroke:var(--pl-foil-faint); stroke-width:.9; pointer-events:none; }
+.pl-error-slot { margin-top:1rem; }
+.pl-grove-error {
+  display:grid; place-content:center; justify-items:center; gap:.75rem;
+  text-align:center; color:var(--pl-text-2); font-size:.875rem;
+}
+
+.pl-plate { fill:transparent; }
+.pl-plate-border,
+.pl-plate-vignette { display:none; }
 .pl-guide { stroke:var(--pl-guide); stroke-width:.6; stroke-dasharray:2 3; }
 .pl-bark-edge { fill:none; stroke:var(--pl-bark-line); stroke-width:.55; }
-.pl-bark-grain { opacity:.48; mix-blend-mode:multiply; }
+.pl-bark-grain { opacity:.28; mix-blend-mode:multiply; }
 .pl-bark-peel { fill:var(--pl-bark-peel); mix-blend-mode:multiply; }
 .pl-lenticels path { fill:none; stroke:var(--pl-lenticel); stroke-width:.6; stroke-linecap:round; }
-.pl-root-shade { fill:var(--pl-root); }
+.pl-root-shade { fill:var(--pl-root); opacity:.25; }
+.pl-patch { opacity:.82; }
 .pl-patch-rim { fill:var(--pl-patch-rim); }
 .pl-patch-body { fill:var(--pl-patch); transition:fill var(--t-fast); }
 .pl-patch-crack { fill:none; stroke:var(--pl-patch-warm); stroke-linecap:round; opacity:.68; }
@@ -307,7 +397,7 @@ html[lang="en"] .pl-grove-title { letter-spacing:.06em; }
 .pl-halo.is-hover ellipse { stroke-dasharray:2.4 1.6; }
 .pl-halo.is-hover path { opacity:0; }
 .pl-halo.is-current { opacity:1; }
-.pl-halo.is-current ellipse { stroke-dasharray:none; filter:drop-shadow(0 0 2.5px rgba(240,210,144,.6)); }
+.pl-halo.is-current ellipse { stroke-dasharray:none; filter:drop-shadow(0 0 2px rgba(140,47,32,.45)); }
 .pl-halo.is-current path { opacity:1; }
 .pl-month {
   font:400 10.5px/1 var(--pl-serif);
@@ -340,24 +430,19 @@ html[lang="en"] .pl-grove-title { letter-spacing:.06em; }
   transition:color var(--t-fast), background var(--t-fast), box-shadow var(--t-fast);
 }
 .pl-chip:hover { color:var(--pl-text-1); background:var(--pl-foil-fill); box-shadow:inset 0 0 0 1px var(--pl-foil); }
-.pl-chip.is-active {
-  color:var(--pl-text-1); background:var(--pl-foil-fill);
-  box-shadow:inset 0 0 0 1px var(--pl-foil);
-}
 
-/* ---------- Reading column: PageFlip curled-page book reader ---------- */
+/* ---------- Reading area: PageFlip hardcover & curled-page book reader ---------- */
 .pl-reading {
   display:flex; flex-direction:column; align-items:center; justify-content:center;
   width:100%; min-width:0;
-  scroll-margin-top:calc(var(--header-h) + 1rem);
 }
 
 .pf {
   position:relative;
-  width:100%;
-  max-width:1120px;
+  width:68%;
+  max-width:none;
   height:min(calc(100svh - var(--header-h) - var(--footer-h) - 1.5rem), 47.5rem);
-  margin:auto;
+  margin-inline:auto;
   overflow:visible;
   outline:none;
   display:flex;
@@ -366,7 +451,7 @@ html[lang="en"] .pl-grove-title { letter-spacing:.06em; }
   border-radius:6px;
   --pf-font:var(--font-log);
 }
-/* Lift the turning leaf above header, footer, and side panels without blocking resting chrome. */
+/* Lift the turning leaf above header, footer, and resting sheet without blocking resting chrome. */
 .pf.is-turning { z-index:calc(var(--z-header) + 5); }
 .pf:focus-visible { outline:none; box-shadow:none; }
 
@@ -501,26 +586,42 @@ html[lang="en"] .pl-grove-title { letter-spacing:.06em; }
 }
 .pf-wrap { filter:drop-shadow(0 0 10px rgba(0,0,0,.25)); }
 
-/* Cover & inside-cover endpaper fitted inside PageFlip pages */
+/* Hardcover & front endpaper */
 .pf-cover-slot {
   position:absolute;
   inset:0;
   border-radius:inherit;
   overflow:hidden;
 }
-.pf-page.is-cover {
+.pf .pf-page.is-cover {
   background:var(--pl-board);
+  border-radius:3px 6px 6px 3px;
   cursor:pointer;
 }
-.pf-page.is-cover::before { border-color:rgba(255,255,255,.10); }
-.pf-page.is-endpaper {
+.pf .pf-page.is-cover::before { border-color:rgba(255,255,255,.10); }
+.pf[data-state="cover"] .pf-page.is-cover {
+  box-shadow:1px 1px 0 var(--pv-board), 2px 2px 0 var(--pv-edge), 8px 14px 24px rgba(0,0,0,.28);
+}
+.pf.is-turning .pf-page.is-cover { box-shadow:none; }
+.pf .pf-page.is-endpaper {
+  border-radius:6px 3px 3px 6px;
   background:
     linear-gradient(180deg, rgba(0,0,0,.18), transparent 24%, transparent 76%, rgba(0,0,0,.28)),
     repeating-linear-gradient(45deg, rgba(255,255,255,.026) 0 1px, transparent 1px 7px),
     repeating-linear-gradient(-45deg, rgba(0,0,0,.09) 0 1px, transparent 1px 7px),
     var(--pf-endpaper);
+  box-shadow:inset 0 0 0 7px var(--pv-board), inset 0 0 0 8px rgba(0,0,0,.38);
 }
-.pf-page.is-endpaper::before { border-color:rgba(255,255,255,.08); }
+.pf .pf-page.is-endpaper::before { border-color:rgba(255,255,255,.08); }
+
+.pv-edge {
+  position:absolute;
+  z-index:10;
+  pointer-events:none;
+  transform-origin:0 0;
+  border-radius:2px;
+  background:linear-gradient(90deg, var(--pv-edge), var(--pv-board) 45%, var(--pv-edge));
+}
 
 .pl-cover { position:absolute; inset:0; user-select:none; -webkit-user-select:none; }
 .pl-cover-art {
@@ -530,30 +631,22 @@ html[lang="en"] .pl-grove-title { letter-spacing:.06em; }
 html[data-theme="day"] .pl-cover-art { background-image:url('../../images/patchlog/cover-day.webp'); }
 .pl-cover::after {
   content:''; position:absolute; inset:0; pointer-events:none;
-  box-shadow:inset 0 0 0 1px rgba(255,255,255,.08), inset 0 0 0 6px rgba(0,0,0,.06), inset 0 0 44px rgba(0,0,0,.32);
-  background:linear-gradient(90deg, rgba(0,0,0,.22), transparent 8%, transparent 93%, rgba(0,0,0,.16));
+  background:
+    var(--pv-grain),
+    var(--pv-grain),
+    linear-gradient(90deg, rgba(0,0,0,.26) 0, rgba(255,255,255,.14) 2%, transparent 4.4%, rgba(0,0,0,.26) 5.4%, rgba(255,255,255,.32) 6.4%, transparent 8%);
+  box-shadow:inset 0 2px 0 rgba(255,255,255,.52), inset 0 -3px 0 rgba(0,0,0,.32), inset -3px 0 0 rgba(0,0,0,.20), inset 0 0 26px rgba(0,0,0,.20);
 }
 
-/* ---------- Narrow screens: title, book reader, then contents ---------- */
-@media (max-width:959px) {
-  html[data-section="patchlog"]:not(.menu-open) .site-header,
-  html[data-section="patchlog"]:not(.menu-open) .site-header[data-solid="true"] {
-    background:color-mix(in srgb, var(--pl-cloth) 84%, transparent);
-    backdrop-filter:blur(10px);
-    -webkit-backdrop-filter:blur(10px);
+/* ---------- Narrow & portrait screens: full-width book + top-left contents tab ---------- */
+@media (max-width:959px), (orientation:portrait) {
+  .pl-room {
+    padding:calc(var(--header-h) + 2.6rem) clamp(.75rem, 3vw, 1.5rem) .75rem;
   }
-  .pl-room { display:block; padding:calc(var(--header-h) + 1.15rem) var(--gutter) 1.5rem; }
-  .pl-desk { grid-template-columns:minmax(0, 1fr); gap:1.5rem; padding-block:0; }
-  .pl-index { display:contents; }
-  .pl-titlecard { order:1; }
-  .pl-reading { order:2; }
-  .pl-grove-card { order:3; width:100%; max-width:29rem; margin-inline:auto; }
-  .pl-grove { --pl-grove-h:29rem; width:100%; }
-  .pf { height:clamp(22rem, min(78svh, 128vw), 42rem); }
-  .pl-title { font-size:2.1rem; }
-}
-@media (max-width:520px) {
-  .pl-titlecard, .pl-grove-card { padding:1rem .95rem; }
+  .pf {
+    width:100%;
+    height:min(calc(100svh - var(--header-h) - var(--footer-h) - 4.2rem), 46rem);
+  }
 }
 
 @media (prefers-reduced-motion:reduce) {
@@ -563,10 +656,11 @@ html[data-theme="day"] .pl-cover-art { background-image:url('../../images/patchl
 /* ---------- Horror mode keeps the room, in its red palette ---------- */
 html.site-horror[data-section="patchlog"] {
   --pl-cloth:#170a10; --pl-cloth-deep:#0b0508;
-  --pl-plate-top:#0d0508; --pl-plate-bot:#070204;
   --pl-foil:#c16a70; --pl-halo:#df8388; --pl-foil-soft:rgba(193,106,112,.42); --pl-foil-faint:rgba(193,106,112,.18); --pl-foil-fill:rgba(193,106,112,.14);
   --pl-text-1:#ecd6d2; --pl-text-2:#b99a98; --pl-text-3:#917272;
   --pl-board:#2a0f18;
+  --pv-board:#3a1722;
+  --pv-edge:#210b12;
   --pf-paper:#dfd1c4;
   --pf-paper-hi:#e8dcd0;
   --pf-paper-edge:#d0c0b2;
@@ -579,4 +673,12 @@ html.site-horror[data-section="patchlog"] {
   --pf-ink:#281b1b;
   --pf-shadow:rgba(0,0,0,.58);
   --pf-endpaper:#260f16;
+}
+html.site-horror[data-section="patchlog"] .pv-sheet.pl-index {
+  background:var(--pv-grain), var(--pv-grain), linear-gradient(160deg, #c9b2a4, #b09585);
+  filter:brightness(.82);
+}
+html.site-horror[data-section="patchlog"] .pv-tab {
+  background:var(--pv-grain), #bf9f92;
+  filter:brightness(.82);
 }

@@ -116,12 +116,20 @@ test('patchlog assets, PageFlip reader wiring, seamless textures and standalone 
   assert.match(css, /html\[data-section="patchlog"\] \.site-footer[\s\S]*?background:\s*transparent/);
   assert.match(css, /\.pf\b[\s\S]*?overflow:\s*visible/);
   assert.match(css, /\.pf\.is-turning\b[\s\S]*?z-index:/);
-  assert.doesNotMatch(css, /\.pl-coil\b|\.pl-turns\b|\.pl-label\b|\.pl-open\b/);
+  assert.match(css, /\.pv-sheet\.pl-index\b/);
+  assert.match(css, /\.pv-edge\b/);
+  assert.match(css, /\.pv-tab\b/);
+  assert.match(css, /\.pv-defs\b/);
+  assert.doesNotMatch(css, /\.pl-coil\b|\.pl-turns\b|\.pl-label\b|\.pl-open\b|\.pv-bar\b/);
 
   const view = read('js/views/patchlog.js');
   assert.match(view, /import \{ PageFlip \} from '\.\.\/patchlog\/page-flip\.js(?:\?v=[^']+)?'/);
   assert.match(view, /keyboard:\s*false/);
   assert.match(view, /goToDate\(/);
+  assert.match(view, /setEndpaper\(/);
+  assert.match(view, /pv-sheet/);
+  assert.match(view, /pv-defs/);
+  assert.doesNotMatch(view, /pv-bar/);
   assert.doesNotMatch(view, /patchlog-archive|patchlog-flight|patchlog-index|components\/reader|notebook\.js/);
   assert.doesNotMatch(view, /pl-turns|pl-book|pl-grip|pl-curl|pl-stamp|pl-kicker|pl-epigraph|pl-tally|pl-legend|pl-weekday|pl-folio|pl-ink|pl-label|pl-open/);
   assert.doesNotMatch(view, /向上拖起翻页|已至末页|向下翻回|Lift to turn/);
@@ -133,6 +141,8 @@ test('patchlog assets, PageFlip reader wiring, seamless textures and standalone 
   assert.match(pageFlip, /ResizeObserver/);
   assert.match(pageFlip, /goToDate\(/);
   assert.match(pageFlip, /setChapters\(/);
+  assert.match(pageFlip, /setEndpaper\(/);
+  assert.match(pageFlip, /drawCoverFlip\(/);
   assert.match(pageFlip, /startDates/);
   assert.match(pageFlip, /startContinuation/);
 });
