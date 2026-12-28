@@ -144,6 +144,8 @@ test('patchlog assets, PageFlip reader wiring, seamless textures and standalone 
   assert.match(pageFlip, /setChapters\(/);
   assert.match(pageFlip, /setEndpaper\(/);
   assert.match(pageFlip, /drawCoverFlip\(/);
+  assert.match(pageFlip, /const isCoverTurn = this\.hasCover && Math\.min\(fromK, toK\) === 0/);
+  assert.match(pageFlip, /const singleBack = isCoverTurn/);
   assert.match(pageFlip, /startDates/);
   assert.match(pageFlip, /startContinuation/);
 });

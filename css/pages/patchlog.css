@@ -59,7 +59,8 @@ html[data-section="patchlog"] {
   --pl-serif:'Cormorant','Noto Serif CJK SC','Source Han Serif SC','Songti SC','STSong','Noto Serif',Georgia,serif;
 
   background-color:var(--pl-cloth-deep);
-  overflow-x:clip;
+  overflow:clip;
+  scrollbar-gutter:auto;
 }
 
 html[data-section="patchlog"][data-theme="day"] {
@@ -112,14 +113,7 @@ html[data-section="patchlog"][data-theme="day"] {
 /* ---------- Full-bleed bookcloth background (reaches behind top header & bottom footer) ---------- */
 html[data-section="patchlog"] body {
   background:var(--pl-cloth-deep);
-  overflow-x:clip;
-}
-/* Desktop fits in one viewport: clip curled edges at the window edge with no scrollbar. */
-@media (min-width:960px) and (min-height:520px) {
-  html[data-section="patchlog"],
-  html[data-section="patchlog"] body {
-    overflow:clip;
-  }
+  overflow:clip;
 }
 html[data-section="patchlog"] .forest-scene { display:none; }
 html[data-section="patchlog"] .bg {
@@ -161,6 +155,10 @@ html[data-section="patchlog"]:not(.site-horror) .site-header .nav-link:hover,
 html[data-section="patchlog"]:not(.site-horror) .site-header .lang-trigger:hover,
 html[data-section="patchlog"]:not(.site-horror) .site-header .icon-button:hover {
   color:var(--pl-text-1);
+}
+html[data-section="patchlog"][data-theme="night"] .site-header .brand,
+html.site-horror[data-section="patchlog"] .site-header .brand {
+  text-shadow:0 1px 8px rgba(8,14,20,.78), 0 0 2px rgba(8,14,20,.72);
 }
 html[data-section="patchlog"]:not(.site-horror) .site-header .nav-link,
 html[data-section="patchlog"]:not(.site-horror) .site-header .lang-trigger,
@@ -263,8 +261,8 @@ html[data-theme="night"] .pv-sheet.pl-index { filter:brightness(.84); }
 .pv-sheet.pl-index.is-corner > * { pointer-events:none; }
 .pv-sheet.pl-index.is-corner .pl-tip { display:none; }
 .pv-sheet.pl-index.is-corner:focus-visible {
-  outline:4px solid var(--pl-foil);
-  outline-offset:6px;
+  outline:2px solid var(--pl-foil);
+  outline-offset:3px;
 }
 
 /* Static ghost copy pasted onto the front endpaper during the 3D hardcover flip */

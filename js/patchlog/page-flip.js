@@ -413,7 +413,11 @@ export class PageFlip {
       el.style.visibility = '';
     }
     this.front.style.transform = '';
-    if (this.edge) this.edge.style.display = 'none';
+    this.wrap.style.opacity = '';
+    if (this.edge) {
+      this.edge.style.display = 'none';
+      this.edge.style.opacity = '';
+    }
     if (this.strip) this.strip.style.display = 'none';
 
     const closed = this.hasCover && this.k === 0;
@@ -455,21 +459,24 @@ export class PageFlip {
     const dir = targetK > this.k ? 1 : -1;
     const fromK = this.k;
     const toK = targetK;
-    const endpaperSlot = { kind: 'endpaper', date: null };
+    const isCoverTurn = this.hasCover && Math.min(fromK, toK) === 0;
+    const singleBack = isCoverTurn
+      ? { kind: 'endpaper', date: null }
+      : { kind: 'page', date: null, html: '' };
 
     if (dir > 0) {
       const hideLeft = this.single || (this.hasCover && fromK === 0);
       this.left.style.display = hideLeft ? 'none' : '';
       if (!hideLeft) this.setSlot(this.left, this.slotAt(fromK), 'left');
       this.setSlot(this.front, this.slotAt(this.single ? fromK : fromK + 1), 'right');
-      this.setSlot(this.flap, this.single ? endpaperSlot : this.slotAt(toK), this.single ? 'back' : 'left');
+      this.setSlot(this.flap, this.single ? singleBack : this.slotAt(toK), this.single ? 'back' : 'left');
       this.setSlot(this.under, this.slotAt(this.single ? toK : toK + 1), 'right');
     } else {
       const hideLeft = this.single || (this.hasCover && toK === 0);
       this.left.style.display = hideLeft ? 'none' : '';
       if (!hideLeft) this.setSlot(this.left, this.slotAt(toK), 'left');
       this.setSlot(this.front, this.slotAt(this.single ? toK : toK + 1), 'right');
-      this.setSlot(this.flap, this.single ? endpaperSlot : this.slotAt(fromK), this.single ? 'back' : 'left');
+      this.setSlot(this.flap, this.single ? singleBack : this.slotAt(fromK), this.single ? 'back' : 'left');
       this.setSlot(this.under, this.slotAt(this.single ? fromK : fromK + 1), 'right');
     }
 
@@ -575,11 +582,15 @@ export class PageFlip {
       this.edge.className = 'pv-edge';
       this.edge.setAttribute('aria-hidden', 'true');
       this.book.append(this.edge);
+    }
+    if (!this.strip) {
       this.strip = this.front.cloneNode(true);
       this.strip.setAttribute('aria-hidden', 'true');
       this.strip.style.pointerEvents = 'none';
       this.book.insertBefore(this.strip, this.front);
     }
+
+    const singleCoverFade = this.single && open ? clamp((180 - deg) / 40, 0, 1) : 1;
 
     this.front.style.transformOrigin = '0 0';
     this.flap.style.transformOrigin = '0 0';
@@ -590,6 +601,7 @@ export class PageFlip {
     this.front.style.filter = dim;
 
     this.wrap.style.display = open ? '' : 'none';
+    this.wrap.style.opacity = this.single ? String(singleCoverFade) : '';
     this.flap.style.transform = `${turn(a)} translateZ(${-depth}px) scaleX(${(W - a) / W}) rotateY(180deg) translateX(${-W}px)`;
     this.flap.style.filter = dim;
 
@@ -613,6 +625,7 @@ export class PageFlip {
       height: `${H - 6}px`,
       transform: `${turn(open ? a : hinge, H / 2 - 3)} translateX(${W - (open ? a : hinge)}px) rotateY(90deg)`,
       filter: dim,
+      opacity: this.single ? String(singleCoverFade) : '',
     });
   }
 
@@ -652,6 +665,7 @@ export class PageFlip {
     }
 
     this.wrap.style.display = '';
+    this.wrap.style.opacity = this.single ? String(clamp((x + W) / (W * 0.45), 0, 1)) : '';
     const nx = dx / len;
     const ny = dy / len;
     const mx = (W + x) / 2;

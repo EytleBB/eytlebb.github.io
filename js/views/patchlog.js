@@ -11,7 +11,7 @@ import {
   openingLine, splitParagraphs, stamp, trunkMonths, weekdayName,
 } from '../patchlog/diary-data.js';
 import { GROVE, groveMarkup } from '../patchlog/grove.js';
-import { PageFlip } from '../patchlog/page-flip.js?v=patchlog-20261228k';
+import { PageFlip } from '../patchlog/page-flip.js?v=patchlog-20261228m';
 
 const BOOKMARK_KEY = 'patchlog.page';
 const COVER = 'cover';
@@ -265,9 +265,9 @@ export function renderPatchlog(stage, data = null) {
       const fromS = sheetState(flip, Math.min(turn.fromK, turn.toK));
       const toS = sheetState(flip, Math.max(turn.fromK, turn.toK));
       if (coverTurn && flip.single) {
-        // Single-page cover turn: reveal the leaf as the cover peels back and fly it into the corner.
-        o = smoothstep(clamp01((p - 0.04) / 0.22));
-        out = smoothstep(clamp01((p - 0.08) / 0.84));
+        // Reveal after the hardcover passes 90° so hovering/peeking the closed cover never leaks the sheet.
+        o = smoothstep(clamp01((p - 0.48) / 0.14));
+        out = smoothstep(clamp01((p - 0.50) / 0.50));
       } else {
         o = coverTurn && !flip.single ? 0 : mix(fromS.o, toS.o, clamp01((p - 0.8) / 0.2));
         out = mix(fromS.out, toS.out, smoothstep(clamp01(p * 1.5)));
@@ -282,7 +282,7 @@ export function renderPatchlog(stage, data = null) {
     const small = narrow.matches || flip.single || (innerWidth - 2 * pw - w - gap) < 24;
 
     readerEl.style.transform = small ? '' : `translateX(${(flip.single ? 0 : clamp01(out)) * (w + gap) / 2}px)`;
-    room.classList.toggle('pv-cover-turn', coverTurn);
+    room.classList.toggle('pv-cover-turn', coverTurn && !flip.single);
     room.style.setProperty('--g-w', `${w}px`);
     room.style.setProperty('--g-h', `${h}px`);
     room.style.setProperty('--g-k', String(1 / flip.scale));
@@ -322,68 +322,48 @@ export function renderPatchlog(stage, data = null) {
     let alpha = o;
     let pivotX = w * 0.2;
     let pivotY = h * 0.85;
-    let shadowScale = 1;
 
     if (small) {
       const headerBottom = document.getElementById('site-header')?.getBoundingClientRect().bottom || 54;
-      const above = bookRect.top - headerBottom;
-      const beside = bookRect.left;
-      const aspect = h / w;
-      let cornerW;
-      let leftEdge;
-      let topEdge;
-      let cornerAngle;
+      const textLeft = bookRect.left + (flip.single ? 57 : 45) * flip.scale;
+      const textTop = bookRect.top + 53 * flip.scale;
+      const cornerAngle = 18 - cornerHover * 2;
+      const tanA = Math.tan(cornerAngle * Math.PI / 180);
 
-      if (beside >= 92) {
-        cornerAngle = -5;
-        const baseRad = Math.abs(cornerAngle) * Math.PI / 180;
-        const rotFactor = Math.cos(baseRad) + aspect * Math.sin(baseRad);
-        cornerW = Math.min(112, Math.max(68, (beside - 20) / rotFactor));
-        leftEdge = Math.max(8, Math.min(18, (beside - cornerW * rotFactor) * 0.45));
-        topEdge = headerBottom + 10;
-      } else if (above >= 96) {
-        cornerAngle = -5;
-        const baseRad = Math.abs(cornerAngle) * Math.PI / 180;
-        const rotHFactor = aspect * Math.cos(baseRad) + Math.sin(baseRad);
-        cornerW = Math.min(104, Math.max(68, (above - 18) / rotHFactor));
-        leftEdge = 12;
-        topEdge = headerBottom + 8;
+      // Keep the sheet at full size (s = 1) and tuck it into the top-left corner so only its bottom-right corner peeks out.
+      const clearAboveBook = bookRect.top >= headerBottom + 86;
+      let vx;
+      let vy;
+      if (clearAboveBook) {
+        vx = Math.min(92, Math.max(74, innerWidth * 0.2));
+        vy = Math.min(bookRect.top - 22, headerBottom + 66);
+      } else if (bookRect.left >= 88) {
+        vy = headerBottom + 60;
+        vx = Math.min(86, Math.max(54, bookRect.left - 14 - Math.max(0, vy - bookRect.top) * tanA));
       } else {
-        cornerAngle = 4;
-        const baseRad = Math.abs(cornerAngle) * Math.PI / 180;
-        const rotFactor = Math.cos(baseRad) + aspect * Math.sin(baseRad);
-        const textLeft = bookRect.left + (flip.single ? 57 : 45) * flip.scale;
-        cornerW = Math.min(76, Math.max(62, w * 0.22));
-        leftEdge = Math.max(-cornerW * 0.42, Math.min(10, textLeft - 8 - cornerW * rotFactor));
-        topEdge = headerBottom + 6;
+        vx = Math.max(50, Math.min(68, textLeft - 10));
+        vy = Math.max(headerBottom + 46, Math.min(textTop - 14, headerBottom + 58));
       }
+      vy = Math.max(headerBottom + 46, vy);
+      vx += cornerHover * 14;
+      vy += cornerHover * 11;
 
-      const peekShift = leftEdge < 0 ? 10 : 5;
-      cornerW *= 1 + cornerHover * 0.06;
-      cornerAngle += cornerHover * 2.5;
-      const cornerH = cornerW * aspect;
-      const rad = Math.abs(cornerAngle) * Math.PI / 180;
-      const rotW = cornerW * Math.cos(rad) + cornerH * Math.sin(rad);
-      const rotH = cornerW * Math.sin(rad) + cornerH * Math.cos(rad);
-      const tx = leftEdge + (rotW - cornerW) / 2 + cornerHover * peekShift;
-      const ty = topEdge + (rotH - cornerH) / 2 + cornerHover * 3;
-      const cornerS = cornerW / w;
+      const tx = vx - w;
+      const ty = vy - h;
 
       x = mix(x, tx, c);
-      y = mix(y, ty, c) - arc * 26;
-      s = mix(1, cornerS, c);
+      y = mix(y, ty, c) - arc * 18;
       angle = mix(-2.5, cornerAngle, c) - 4 * arc;
-      pivotX = mix(w * 0.2, w * 0.5, c);
-      pivotY = mix(h * 0.85, h * 0.5, c);
+      pivotX = mix(w * 0.2, w, c);
+      pivotY = mix(h * 0.85, h, c);
       alpha = Math.max(o, clamp01(amt * 3));
 
       const topSpace = headerBottom + 12;
       const big = Math.min((innerWidth - 24) / w, (innerHeight - topSpace - 24) / h, 1.25);
       x = mix(x, (innerWidth - w * big) / 2, amt);
       y = mix(y, topSpace + (innerHeight - topSpace - 24 - h * big) / 2, amt);
-      s = mix(s, big, amt);
+      s = mix(1, big, amt);
       angle *= 1 - amt;
-      shadowScale = mix(1, 1.45, c * (1 - amt)) + cornerHover * 0.3;
     } else {
       x = mix(x, left - w - gap, out);
       y -= arc * 24;
@@ -398,10 +378,8 @@ export function renderPatchlog(stage, data = null) {
     sheet.style.transform = `translate(${x}px,${y}px) scale(${s}) translate(${pivotX}px,${pivotY}px) rotate(${angle}deg) translate(${-pivotX}px,${-pivotY}px)`;
     sheet.style.opacity = String(alpha);
     sheet.style.display = alpha > 0.01 ? 'flex' : 'none';
-    const shX = (4 + 4 * arc) * shadowScale;
-    const shY = (8 + 8 * arc) * shadowScale;
-    const shB = (16 + 10 * arc) * shadowScale;
-    sheet.style.boxShadow = `${shX}px ${shY}px ${shB}px rgba(0,0,0,${(0.3 + cornerHover * 0.08).toFixed(2)})`;
+    const shLift = cornerHover * 4;
+    sheet.style.boxShadow = `${4 + 4 * arc + shLift * 0.5}px ${8 + 8 * arc + shLift}px ${16 + 10 * arc + shLift * 2}px rgba(0,0,0,${(0.3 + cornerHover * 0.08).toFixed(2)})`;
     sheet.style.pointerEvents = alpha > 0.9 && !turn ? 'auto' : 'none';
     scrim.style.opacity = String(amt * 0.45);
     scrim.style.pointerEvents = want ? 'auto' : 'none';
