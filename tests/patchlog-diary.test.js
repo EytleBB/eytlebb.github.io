@@ -114,14 +114,14 @@ test('patchlog assets, PageFlip reader wiring, seamless textures and standalone 
   assert.match(css, /stitchTiles='stitch'/);
   assert.match(css, /html\[data-section="patchlog"\] \.bg\b/);
   assert.match(css, /html\[data-section="patchlog"\] \.site-footer[\s\S]*?background:\s*transparent/);
-  assert.doesNotMatch(css, /\.pl-coil\b|\.pl-turns\b/);
+  assert.doesNotMatch(css, /\.pl-coil\b|\.pl-turns\b|\.pl-label\b|\.pl-open\b/);
 
   const view = read('js/views/patchlog.js');
   assert.match(view, /import \{ PageFlip \} from '\.\.\/patchlog\/page-flip\.js'/);
   assert.match(view, /keyboard:\s*false/);
   assert.match(view, /goToDate\(/);
   assert.doesNotMatch(view, /patchlog-archive|patchlog-flight|patchlog-index|components\/reader|notebook\.js/);
-  assert.doesNotMatch(view, /pl-turns|pl-book|pl-grip|pl-curl|pl-stamp|pl-kicker|pl-epigraph|pl-tally|pl-legend|pl-weekday|pl-folio|pl-ink/);
+  assert.doesNotMatch(view, /pl-turns|pl-book|pl-grip|pl-curl|pl-stamp|pl-kicker|pl-epigraph|pl-tally|pl-legend|pl-weekday|pl-folio|pl-ink|pl-label|pl-open/);
   assert.doesNotMatch(view, /向上拖起翻页|已至末页|向下翻回|Lift to turn/);
   assert.doesNotMatch(view, /PATCH\s*·\s*LOG/);
 

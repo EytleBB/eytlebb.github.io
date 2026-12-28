@@ -15,14 +15,7 @@ import { PageFlip } from '../patchlog/page-flip.js';
 const BOOKMARK_KEY = 'patchlog.page';
 const COVER = 'cover';
 
-const chevron = dir => {
-  const path = dir === 'right'
-    ? 'M9 6l6 6-6 6'
-    : dir === 'up'
-      ? 'M6 15l6-6 6 6'
-      : 'M6 9l6 6 6-6';
-  return `<svg class="pl-chev" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="${path}"/></svg>`;
-};
+const chevron = dir => `<svg class="pl-chev" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="${dir === 'up' ? 'M6 15l6-6 6 6' : 'M6 9l6 6 6-6'}"/></svg>`;
 
 function number(value) {
   return new Intl.NumberFormat(state.lang === 'zh' ? 'zh-CN' : state.lang === 'ko' ? 'ko-KR' : 'en-US').format(value);
@@ -154,24 +147,8 @@ export function renderPatchlog(stage, data = null) {
     });
   }
 
-  function renderCover({ showOpen = true } = {}) {
-    const years = diaryYears(view.pages);
-    const span = !years.length
-      ? ''
-      : years.length === 1
-        ? `${years[0]} —`
-        : `${years[0]} — ${years[years.length - 1]}`;
-    return `
-      <div class="pl-cover">
-        <div class="pl-cover-art" aria-hidden="true"></div>
-        <div class="pl-label">
-          <span class="pl-label-kicker"><span>PATCH</span><i class="pl-label-dot" aria-hidden="true"></i><span>LOG</span></span>
-          <strong class="pl-label-title">${escapeHtml(t('斑驳日志', 'Patch Log', '얼룩 일지'))}</strong>
-          <span class="pl-label-rule" aria-hidden="true"></span>
-          <span class="pl-label-years">${escapeHtml(span)}</span>
-        </div>
-        ${showOpen ? `<button type="button" class="pl-open">${escapeHtml(t('翻开日记', 'Open the diary', '일지 펼치기'))}${chevron('right')}</button>` : ''}
-      </div>`;
+  function renderCover() {
+    return `<div class="pl-cover"><div class="pl-cover-art" aria-hidden="true"></div></div>`;
   }
 
   /* ---------- State sync ---------- */
@@ -284,10 +261,6 @@ export function renderPatchlog(stage, data = null) {
       const years = diaryYears(view.pages);
       const next = years[years.indexOf(view.year) + Number(yearStep.dataset.yearStep)];
       if (next) { view.year = next; renderGroveChrome(); renderGrove(); }
-      return;
-    }
-    if (event.target.closest('.pl-open') && view.pageFlip?.isCover()) {
-      view.pageFlip.next();
     }
   });
   grove.addEventListener('pointerover', event => {
@@ -396,7 +369,7 @@ export function renderPatchlog(stage, data = null) {
       </div>`;
     grove.querySelector('[data-retry]')?.addEventListener('click', () => load());
     readerEl.dataset.state = 'cover';
-    readerEl.innerHTML = `<div class="pf-book is-static"><div class="pf-page right is-cover">${renderCover({ showOpen: false })}</div></div>`;
+    readerEl.innerHTML = `<div class="pf-book is-static"><div class="pf-page right is-cover">${renderCover()}</div></div>`;
   }
 
   load();
@@ -408,7 +381,6 @@ export function renderPatchlog(stage, data = null) {
       renderGrove();
       if (view.pageFlip) {
         view.pageFlip.setLabel(readerAriaLabel());
-        view.pageFlip.setCover(renderCover());
         if ([...view.texts.values()].some(text => typeof text !== 'string')) {
           view.pageFlip.setChapters(buildChapters());
         }
