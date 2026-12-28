@@ -61,7 +61,6 @@ export function renderPatchlog(stage, data = null) {
             <div class="pl-grove" style="--pl-grove-ratio:${GROVE.width} / ${GROVE.height}">
               <div class="pl-grove-wait" aria-hidden="true"></div>
             </div>
-            <div class="pl-grove-foot"></div>
           </section>
         </aside>
         <section class="pl-reading">
@@ -76,7 +75,6 @@ export function renderPatchlog(stage, data = null) {
   const groveTitle = room.querySelector('.pl-grove-title');
   const yearsEl = room.querySelector('.pl-years');
   const grove = room.querySelector('.pl-grove');
-  const groveFoot = room.querySelector('.pl-grove-foot');
   const reading = room.querySelector('.pl-reading');
   const readerEl = room.querySelector('#pl-reader');
   const announce = room.querySelector('.pl-announce');
@@ -100,13 +98,6 @@ export function renderPatchlog(stage, data = null) {
     } else {
       yearsEl.innerHTML = `<span class="pl-year">${view.year}</span>`;
     }
-    groveFoot.innerHTML = `
-      <div class="pl-grove-actions">
-        <button type="button" class="pl-chip" data-goto="cover">${escapeHtml(t('封面', 'Cover', '표지'))}</button>
-        <button type="button" class="pl-chip" data-goto="first">${escapeHtml(t('第一页', 'First page', '첫 페이지'))}</button>
-        <button type="button" class="pl-chip" data-goto="latest">${escapeHtml(t('最新一页', 'Latest', '최신'))}</button>
-      </div>`;
-    syncChips();
   }
 
   function renderGrove() {
@@ -152,21 +143,6 @@ export function renderPatchlog(stage, data = null) {
   }
 
   /* ---------- State sync ---------- */
-  function syncChips() {
-    const current = view.pageFlip?.current() ?? null;
-    const first = view.pages[0] ?? null;
-    const latest = view.pages[view.pages.length - 1] ?? null;
-    groveFoot.querySelectorAll('.pl-chip[data-goto]').forEach(chip => {
-      const dest = chip.dataset.goto;
-      const active = (dest === COVER && current === null && view.status === 'ready')
-        || (dest === 'first' && current !== null && current === first)
-        || (dest === 'latest' && current !== null && current === latest);
-      chip.classList.toggle('is-active', active);
-      if (active) chip.setAttribute('aria-current', 'page');
-      else chip.removeAttribute('aria-current');
-    });
-  }
-
   function syncCurrent() {
     const current = view.pageFlip?.current() ?? null;
     grove.querySelectorAll('.is-current').forEach(node => node.classList.remove('is-current'));
@@ -177,7 +153,6 @@ export function renderPatchlog(stage, data = null) {
       grove.querySelector(`[data-month-label="${dateParts(current).month}"]`)?.classList.add('is-current');
       grove.querySelector(`.pl-hot[data-date="${current}"]`)?.setAttribute('aria-current', 'page');
     }
-    syncChips();
   }
 
   function onPageChange(_k, _total, info) {
@@ -247,12 +222,6 @@ export function renderPatchlog(stage, data = null) {
     if (hot) {
       hideTip();
       turnTo(hot.dataset.date);
-      if (matchMedia('(max-width: 959px)').matches) bringBookIntoView();
-      return;
-    }
-    const jump = event.target.closest('[data-goto]');
-    if (jump) {
-      turnTo(jump.dataset.goto);
       if (matchMedia('(max-width: 959px)').matches) bringBookIntoView();
       return;
     }

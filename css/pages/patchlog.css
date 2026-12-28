@@ -333,8 +333,6 @@ html[lang="en"] .pl-grove-title { letter-spacing:.06em; }
 .pl-tip-line { font:400 .75rem/1.5 var(--font-log); color:var(--pl-ink); }
 .pl-tip-line:empty { display:none; }
 
-.pl-grove-foot { margin-top:.6rem; }
-.pl-grove-actions { display:flex; flex-wrap:wrap; gap:.45rem; }
 .pl-chip {
   min-height:1.85rem; padding:0 .78rem; border-radius:1rem;
   font-size:.72rem; letter-spacing:.05em; color:var(--pl-text-2);
