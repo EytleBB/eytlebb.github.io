@@ -1,5 +1,6 @@
 /* Shared application state and a tiny event bus. */
 export const SECTIONS = Object.freeze(['about', 'projects', 'tools', 'patchlog', 'gallery', 'downloads']);
+export const SEASONS = Object.freeze(['default', 'winter']);
 
 export const SECTION_PATHS = Object.freeze({
   about: '/', projects: '/projects', tools: '/tools',
@@ -9,6 +10,7 @@ export const SECTION_PATHS = Object.freeze({
 export const state = {
   lang: 'zh',
   theme: 'night',
+  season: 'default',
   section: 'about',
   renderEpoch: 0,
 };

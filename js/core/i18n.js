@@ -43,6 +43,9 @@ export const COPY = Object.freeze({
   language: ['语言', 'Language', '언어'],
   lightsOn: ['开灯', 'Lights on', '불 켜기'],
   lightsOff: ['关灯', 'Lights off', '불 끄기'],
+  winterTheme: ['冬季主题', 'Winter theme', '겨울 테마'],
+  winterOn: ['开启冬季主题', 'Enable winter theme', '겨울 테마 켜기'],
+  winterOff: ['关闭冬季主题', 'Disable winter theme', '겨울 테마 끄기'],
 });
 export function tr(key) {
   const entry = COPY[key];

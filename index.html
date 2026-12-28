@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="zh" data-theme="night" data-horror-surface="site" data-section="about">
+<html lang="zh" data-theme="night" data-season="default" data-horror-surface="site" data-section="about">
 <head>
   <script src="js/site-horror-state.js?v=aftereffects-20261003"></script>
   <script src="js/site-horror-interaction.js?v=horror-immersion-20260926"></script>
@@ -10,29 +10,52 @@
   <meta name="theme-color" content="#080f14" />
   <meta name="description" content="Eytle 的个人网站，包含项目、工具、日志和图片。" />
   <script>
-    /* Apply the saved theme and language before first paint. */
+    /* Apply the saved theme, season, theme-color, and language before first paint. */
     try {
-      var savedTheme = localStorage.getItem('theme');
-      if (savedTheme === 'day') document.documentElement.dataset.theme = 'day';
-      var savedLang = localStorage.getItem('lang');
+      var root = document.documentElement;
+      var read = function (k) { try { return localStorage.getItem(k); } catch (e) { return null; } };
+      var theme = read('theme') === 'day' ? 'day' : 'night';
+      root.dataset.theme = theme;
+
+      var querySeason = '';
+      try { querySeason = new URLSearchParams(location.search).get('season') || ''; } catch (e) {}
+      var savedSeason = read('season');
+      var month = new Date().getMonth();
+      var season = (querySeason === 'winter' || querySeason === 'default')
+        ? querySeason
+        : (savedSeason === 'winter' || savedSeason === 'default')
+          ? savedSeason
+          : (month === 11 || month <= 1 ? 'winter' : 'default');
+      root.dataset.season = season;
+
+      var meta = document.querySelector('meta[name="theme-color"]');
+      if (meta) {
+        meta.content = root.classList.contains('site-horror')
+          ? '#090508'
+          : season === 'winter'
+            ? (theme === 'day' ? '#ecf1f5' : '#090e16')
+            : (theme === 'day' ? '#eeeee5' : '#080f14');
+      }
+
+      var savedLang = read('lang');
       if (savedLang !== 'zh' && savedLang !== 'en' && savedLang !== 'ko') {
         var first = String((navigator.languages && navigator.languages[0]) || navigator.language || '').toLowerCase();
         savedLang = first.indexOf('zh') === 0 ? 'zh' : first.indexOf('ko') === 0 ? 'ko' : 'en';
       }
-      document.documentElement.lang = savedLang;
+      root.lang = savedLang;
     } catch (e) {}
   </script>
   <link rel="preload" href="fonts/cormorant-garamond-latin-400.woff2" as="font" type="font/woff2" crossorigin />
-  <link rel="stylesheet" href="css/tokens.css?v=20261215" />
-  <link rel="stylesheet" href="css/base.css?v=20261215" />
-  <link rel="stylesheet" href="css/layout.css?v=20261215" />
-  <link rel="stylesheet" href="css/pages/home.css?v=patchlog-20261215" />
-  <link rel="stylesheet" href="css/pages/patchlog.css?v=patchlog-20261215" />
-  <link rel="stylesheet" href="css/pages/gallery.css?v=20261215" />
-  <link rel="stylesheet" href="css/pages/projects.css?v=20261215" />
-  <link rel="stylesheet" href="css/pages/collections.css?v=20261215" />
-  <link rel="stylesheet" href="css/overlays.css?v=20261215" />
-  <link rel="stylesheet" href="css/motion.css?v=20261215" />
+  <link rel="stylesheet" href="css/tokens.css?v=winter-20261228" />
+  <link rel="stylesheet" href="css/base.css?v=winter-20261228" />
+  <link rel="stylesheet" href="css/layout.css?v=winter-20261228" />
+  <link rel="stylesheet" href="css/pages/home.css?v=winter-20261228" />
+  <link rel="stylesheet" href="css/pages/patchlog.css?v=winter-20261228" />
+  <link rel="stylesheet" href="css/pages/gallery.css?v=winter-20261228" />
+  <link rel="stylesheet" href="css/pages/projects.css?v=winter-20261228" />
+  <link rel="stylesheet" href="css/pages/collections.css?v=winter-20261228" />
+  <link rel="stylesheet" href="css/overlays.css?v=winter-20261228" />
+  <link rel="stylesheet" href="css/motion.css?v=winter-20261228" />
   <link rel="stylesheet" href="css/site-horror.css?v=horror-intensity-20261003" />
 </head>
 <body>
@@ -73,6 +96,7 @@
               <button class="lang-option" type="button" role="menuitemradio" data-lang="ko" lang="ko">한국어</button>
             </div>
           </div>
+          <button class="icon-button season-toggle" id="season-toggle" type="button" aria-pressed="false"><span id="season-ico" aria-hidden="true"></span><span class="visually-hidden" id="season-tx"></span></button>
           <button class="icon-button lamp" id="lamp" type="button"><span id="lamp-ico" aria-hidden="true"></span><span class="visually-hidden" id="lamp-tx"></span></button>
           <button class="icon-button menu-toggle" id="menu-toggle" type="button" aria-expanded="false" aria-controls="mobile-menu">
             <span aria-hidden="true"></span><span aria-hidden="true"></span>
@@ -113,9 +137,9 @@
   <!-- Lightbox / reader overlays mount here -->
   <div id="overlay-root"></div>
 
-  <script src="js/site-icons.js?v=patchlog-20261215"></script>
-  <script src="js/forest-scene.js?v=20261215" defer></script>
-  <script type="module" src="js/app.js?v=access-20261217"></script>
+  <script src="js/site-icons.js?v=winter-20261228"></script>
+  <script src="js/forest-scene.js?v=winter-20261228" defer></script>
+  <script type="module" src="js/app.js?v=winter-20261228"></script>
   <script type="module" src="js/site-horror.js?v=aftereffects-20261003"></script>
   <script type="module" src="js/site-horror-aftereffects.js?v=aftereffects-20261003"></script>
 </body>
