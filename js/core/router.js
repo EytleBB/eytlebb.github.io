@@ -33,6 +33,22 @@ export function sectionUrl(section, search = '', entry = null) {
   return pathForSection(section) + (query ? '?' + query : '');
 }
 
+export function stripQueryParam(search = '', key = '') {
+  const params = new URLSearchParams(search);
+  if (!key || !params.has(key)) return null;
+  params.delete(key);
+  const query = params.toString();
+  return query ? `?${query}` : '';
+}
+
+export function clearUrlParam(key) {
+  if (typeof location === 'undefined' || typeof history === 'undefined') return false;
+  const nextSearch = stripQueryParam(location.search, key);
+  if (nextSearch === null) return false;
+  history.replaceState(history.state, '', `${location.pathname}${nextSearch}${location.hash}`);
+  return true;
+}
+
 export function writeHistory(section, { replace = false, data = null } = {}) {
   const target = sectionUrl(section, location.search, data?.entry);
   const historyState = { section, ...(data || {}) };

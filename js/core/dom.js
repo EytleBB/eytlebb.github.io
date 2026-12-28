@@ -18,7 +18,7 @@ export const REDUCED_MOTION = typeof matchMedia === 'function'
   : { matches: true, addEventListener() {} };
 
 export function horrorActive() {
-  return document.documentElement.classList.contains('site-horror');
+  return Boolean(globalThis.document?.documentElement?.classList?.contains('site-horror'));
 }
 
 export function motionAllowed() {

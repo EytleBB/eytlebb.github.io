@@ -2,7 +2,7 @@
 import { state, SECTIONS, readStored } from './core/state.js';
 import { detectLang } from './core/i18n.js';
 import { sectionFromLocation, setNavigator, writeHistory } from './core/router.js';
-import { applyTheme, toggleTheme, updateLamp } from './core/theme.js';
+import { applyTheme, resolveSeason, syncThemeColor, toggleSeason, toggleTheme, updateLamp, updateSeasonToggle } from './core/theme.js';
 import { motionAllowed } from './core/dom.js';
 import { initHeader, syncActiveNav, syncHeaderSurface, syncShellCopy } from './components/header.js';
 import { initLangMenu } from './components/lang-menu.js';
@@ -68,12 +68,14 @@ function applyLanguage() {
   document.documentElement.lang = state.lang;
   syncShellCopy();
   updateLamp();
+  updateSeasonToggle();
   langMenu?.sync();
   currentView?.updateLang?.();
 }
 
 /* Boot */
 state.theme = readStored('theme') === 'day' ? 'day' : 'night';
+state.season = resolveSeason({ saved: readStored('season'), search: location.search });
 state.lang = detectLang(readStored('lang'), navigator.languages?.length ? navigator.languages : [navigator.language]);
 state.section = sectionFromLocation(location.pathname, location.hash);
 
@@ -87,6 +89,7 @@ mobileMenu = initMobileMenu();
 langMenu = initLangMenu(() => applyLanguage());
 
 document.getElementById('lamp')?.addEventListener('click', toggleTheme);
+document.getElementById('season-toggle')?.addEventListener('click', toggleSeason);
 
 /* Single click handler for every internal [data-nav] link. */
 document.addEventListener('click', event => {
@@ -123,12 +126,14 @@ window.addEventListener('hashchange', () => {
   mountSection(next, { replace: true, animate: false });
 });
 window.addEventListener('eytle:horror', () => {
+  syncThemeColor();
   revealAll(stage);
 });
 
 document.documentElement.lang = state.lang;
 syncShellCopy();
 updateLamp();
+updateSeasonToggle();
 langMenu.sync();
 const initialData = { ...history.state };
 if (state.section === 'patchlog') {

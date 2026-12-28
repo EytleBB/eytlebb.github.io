@@ -21,6 +21,10 @@ export function oppositeTheme(theme) {
   return theme === 'day' ? 'night' : 'day';
 }
 
+export function normalizeSeason(season) {
+  return season === 'winter' ? 'winter' : 'default';
+}
+
 export function mountHeroLens(hero, { lensEl, sceneCanvas = null, exploreEl = null, mirrorExploreEl = null } = {}) {
   if (!hero || !lensEl) return { destroy() {}, syncTheme() {} };
 
@@ -53,10 +57,24 @@ export function mountHeroLens(hero, { lensEl, sceneCanvas = null, exploreEl = nu
   let visible = false;
 
   const canRun = () => motionAllowed() && !document.hidden && hero.isConnected;
+  const currentSeason = () => normalizeSeason(document.documentElement.dataset?.season);
+
+  function maxSafeRadius() {
+    const heroH = hero.clientHeight || hero.getBoundingClientRect().height || 0;
+    return heroH > 0 ? Math.max(0, heroH - cy - 2) : 0;
+  }
 
   function syncTheme() {
-    const opposite = oppositeTheme(document.documentElement.dataset.theme);
+    const opposite = oppositeTheme(document.documentElement.dataset?.theme);
+    const season = currentSeason();
     lensEl.dataset.theme = opposite;
+    lensEl.dataset.season = season;
+    if (visible && cr > 0.35) {
+      const drawnR = Math.min(cr, maxSafeRadius());
+      if (drawnR > 0.35) {
+        ensureBridge()?.update({ cx, cy, cr: drawnR, visible: true, season });
+      }
+    }
   }
 
   function setExploreHover(hovered) {
@@ -64,9 +82,8 @@ export function mountHeroLens(hero, { lensEl, sceneCanvas = null, exploreEl = nu
   }
 
   function paint() {
-    const heroH = hero.clientHeight || hero.getBoundingClientRect().height || 0;
-    const maxSafeR = heroH > 0 ? Math.max(0, heroH - cy - 2) : 0;
-    const drawnR = Math.min(cr, maxSafeR);
+    const drawnR = Math.min(cr, maxSafeRadius());
+    const season = currentSeason();
 
     if (drawnR <= 0.35 && tr === 0) {
       if (cr <= 0.35) cr = 0;
@@ -74,7 +91,7 @@ export function mountHeroLens(hero, { lensEl, sceneCanvas = null, exploreEl = nu
         visible = false;
         lensEl.style.visibility = 'hidden';
         lensEl.style.setProperty('--lens-r', '0px');
-        ensureBridge()?.update({ cx, cy, cr: 0, visible: false });
+        ensureBridge()?.update({ cx, cy, cr: 0, visible: false, season });
       }
       return;
     }
@@ -90,7 +107,7 @@ export function mountHeroLens(hero, { lensEl, sceneCanvas = null, exploreEl = nu
     lensEl.style.setProperty('--lens-y', `${py}px`);
     lensEl.style.setProperty('--lens-r', `${pr}px`);
 
-    ensureBridge()?.update({ cx, cy, cr: drawnR, visible: true });
+    ensureBridge()?.update({ cx, cy, cr: drawnR, visible: true, season });
   }
 
   function resetImmediate() {
@@ -261,9 +278,10 @@ export function mountHeroLens(hero, { lensEl, sceneCanvas = null, exploreEl = nu
   const themeObserver = new MutationObserver(syncTheme);
   themeObserver.observe(document.documentElement, {
     attributes: true,
-    attributeFilter: ['data-theme'],
+    attributeFilter: ['data-theme', 'data-season'],
   });
   const unsubTheme = on('theme', syncTheme);
+  const unsubSeason = on('season', syncTheme);
 
   window.addEventListener('pointermove', onPointerMove, { passive: true });
   window.addEventListener('pointerdown', onPointerDown, { passive: true });
@@ -289,6 +307,7 @@ export function mountHeroLens(hero, { lensEl, sceneCanvas = null, exploreEl = nu
       if (bridgeAttached && sceneCanvas) globalThis.EytleForestLens?.detach(sceneCanvas);
       themeObserver.disconnect();
       unsubTheme();
+      unsubSeason();
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('pointerdown', onPointerDown);
       window.removeEventListener('pointerup', onPointerUp);
