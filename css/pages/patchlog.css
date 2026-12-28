@@ -457,7 +457,17 @@ html[lang="en"] .pl-grove-title { letter-spacing:.06em; }
   background:
     var(--grain),
     var(--rule-l) 45px 81px no-repeat,
-    linear-gradient(to right, transparent 514px, var(--pf-paper-hi) 529px, var(--pf-paper-edge) 539px) var(--pf-paper);
+    linear-gradient(
+      to left,
+      var(--pf-crease-5) 0,
+      var(--pf-crease-4) 2px,
+      var(--pf-crease-3) 5px,
+      var(--pf-crease-2) 8px,
+      var(--pf-crease-1) 12px,
+      var(--pf-paper-edge) 16px,
+      var(--pf-paper-hi) 24px,
+      var(--pf-paper) 40px
+    );
 }
 .pf-page.right {
   border-radius:0 22px 22px 0;
@@ -466,15 +476,14 @@ html[lang="en"] .pl-grove-title { letter-spacing:.06em; }
     var(--rule-r) 57px 81px no-repeat,
     linear-gradient(
       to right,
-      var(--pf-paper-edge) 0,
-      var(--pf-crease-1) 5px,
-      var(--pf-crease-2) 10px,
-      var(--pf-crease-3) 15px,
-      var(--pf-crease-4) 19px,
-      var(--pf-crease-5) 21px,
-      var(--pf-paper-hi) 21px,
-      var(--pf-paper-hi) 30px,
-      var(--pf-paper) 45px
+      var(--pf-crease-5) 0,
+      var(--pf-crease-4) 2px,
+      var(--pf-crease-3) 5px,
+      var(--pf-crease-2) 8px,
+      var(--pf-crease-1) 12px,
+      var(--pf-paper-edge) 16px,
+      var(--pf-paper-hi) 24px,
+      var(--pf-paper) 40px
     );
 }
 .pf-page.left::before,
