@@ -47,9 +47,11 @@ test('hero-lens oppositeTheme flips day and night cleanly', async () => {
 test('site-data keeps Eye_of_Ender scoped to tools and defines expected collections', async () => {
   const { DATA, MSG_CONFIG } = await import('../js/data/site-data.js');
   assert.equal(DATA.projects.length, 3);
-  assert.equal(DATA.tools.length, 2);
+  assert.equal(DATA.tools.length, 3);
   assert.equal(DATA.tools[1].pixelated, true);
   assert.match(DATA.tools[1].icon, /Eye_of_Ender\.png$/);
+  assert.equal(DATA.tools[2].url, '/nav');
+  assert.equal(DATA.tools[2].external, false);
   assert.equal(DATA.downloads.length, 5);
   assert.equal(typeof MSG_CONFIG.web3formsKey, 'string');
 });

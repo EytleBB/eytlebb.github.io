@@ -11,3 +11,9 @@ test('CS-Scout is available as an external website tool', () => {
   assert.match(main, /url: 'https:\/\/scout\.eytle\.cn\/', external: true/);
   assert.match(main, /icon: 'images\/cs-scout-icon\.webp'/);
 });
+
+test('Eytle Nav is available as an internal website tool at /nav', () => {
+  assert.match(main, /name: '网址导航', nameEn: 'Eytle Nav', nameKo: '웹 내비게이션'/);
+  assert.match(main, /url: '\/nav', external: false/);
+  assert.match(main, /icon: 'images\/nav-icon\.svg'/);
+});

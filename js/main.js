@@ -68,6 +68,11 @@ const DATA = {
       name: 'MC 要塞定位器', nameEn: 'MC Stronghold Finder', nameKo: 'MC 요새 찾기',
       url: '/mc-calc', external: false,
       icon: 'images/Eye_of_Ender.png'   // Eye of Ender — ONLY here
+    },
+    {
+      name: '网址导航', nameEn: 'Eytle Nav', nameKo: '웹 내비게이션',
+      url: '/nav', external: false,
+      icon: 'images/nav-icon.svg'
     }
   ],
 
