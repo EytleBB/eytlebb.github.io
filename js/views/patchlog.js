@@ -11,7 +11,7 @@ import {
   openingLine, splitParagraphs, stamp, trunkMonths, weekdayName,
 } from '../patchlog/diary-data.js';
 import { GROVE, groveMarkup } from '../patchlog/grove.js';
-import { PageFlip } from '../patchlog/page-flip.js?v=patchlog-20261229a';
+import { PageFlip } from '../patchlog/page-flip.js?v=patchlog-20261229b';
 
 const BOOKMARK_KEY = 'patchlog.page';
 const COVER = 'cover';
@@ -301,13 +301,12 @@ export function renderPatchlog(stage, data = null) {
     return { o: k ? 1 : 0, out: flip.single ? (k ? 1 : 0) : (k > 2 ? 1 : 0) };
   }
 
-  function tickSheet(now = performance.now()) {
+  function syncSheet(now = performance.now()) {
     if (destroyed) return;
-    frameRaf = requestAnimationFrame(tickSheet);
     const flip = view.pageFlip;
     if (!flip || !flip.W) return;
 
-    const dt = lastFrame ? Math.min(50, Math.max(4, now - lastFrame)) : 16.67;
+    const dt = lastFrame ? Math.min(50, Math.max(0, now - lastFrame)) : 16.67;
     lastFrame = now;
 
     const pw = flip.W * flip.scale;
@@ -398,7 +397,6 @@ export function renderPatchlog(stage, data = null) {
     const readerShift = small || flip.single ? 0 : smoothstep(deskC) * (w + gap) / 2;
     cachedReaderShift = readerShift;
     setStyle(readerEl, 'transform', 'readerTf', readerShift ? `translateX(${readerShift}px)` : '');
-    room.classList.toggle('pv-cover-turn', coverTurn && !flip.single);
 
     const left = cachedBaseLeft + readerShift;
     const bookLeft = left + flip.shift * flip.scale;
@@ -428,7 +426,7 @@ export function renderPatchlog(stage, data = null) {
 
     const c = clamp01(activeOut);
     const arc = Math.sin(Math.PI * c);
-    let x = left + pw * 0.07;
+    let x = left + (flip.single ? flip.spine * flip.scale : 0) + pw * 0.07;
     let y = bookTop + ph * 0.07;
     let s = 1;
     let angle = 0;
@@ -508,6 +506,12 @@ export function renderPatchlog(stage, data = null) {
     setStyle(sheet, 'pointerEvents', 'sheetPe', alpha > 0.9 && !turn && (small || deskC <= 0.02 || deskC >= 0.98) ? 'auto' : 'none');
     setStyle(scrim, 'opacity', 'scrimOp', String(amt * 0.45));
     setStyle(scrim, 'pointerEvents', 'scrimPe', want ? 'auto' : 'none');
+  }
+
+  function tickSheet(now = performance.now()) {
+    if (destroyed) return;
+    frameRaf = requestAnimationFrame(tickSheet);
+    syncSheet(now);
   }
 
   /* ---------- Tooltip ---------- */
@@ -669,6 +673,7 @@ export function renderPatchlog(stage, data = null) {
       cover: renderCover(),
       endpaper: ghostMarkup(),
       onChange: onPageChange,
+      onRender: () => syncSheet(),
       keyboard: false,
       label: readerAriaLabel(),
     });

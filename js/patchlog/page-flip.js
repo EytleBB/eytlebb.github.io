@@ -40,6 +40,7 @@ export class PageFlip {
     cover = null,
     endpaper = '',
     onChange,
+    onRender,
     minPages = 8,
     keyboard = true,
     label = '',
@@ -49,6 +50,7 @@ export class PageFlip {
     this.coverMarkup = cover;
     this.endpaperMarkup = endpaper;
     this.onChange = onChange;
+    this.onRender = onRender;
     this.minPages = minPages;
     this.keyboard = keyboard;
 
@@ -438,9 +440,11 @@ export class PageFlip {
       el.style.filter = '';
       el.style.visibility = '';
     }
+    this.front.style.display = '';
     this.front.style.transform = '';
     this.wrap.style.opacity = '';
     this.wrap.style.visibility = '';
+    this.root.classList.remove('pv-cover-turn');
     if (this.edge) {
       this.edge.style.display = 'none';
       this.edge.style.opacity = '';
@@ -471,6 +475,7 @@ export class PageFlip {
         single: this.single,
       });
     }
+    this.onRender?.();
   }
 
   /* ---------- Turning physics ---------- */
@@ -525,6 +530,7 @@ export class PageFlip {
       touchesCover: this.hasCover && (fromK === 0 || toK === 0),
     };
     this.draw();
+    this.onRender?.();
     this.loop();
     return true;
   }
@@ -624,12 +630,16 @@ export class PageFlip {
     this.flap.style.transformOrigin = '0 0';
     this.front.style.clipPath = `inset(0 0 0 ${hinge}px)`;
     this.flap.style.clipPath = 'none';
-    this.front.style.visibility = open ? 'hidden' : '';
+    this.front.style.display = open ? 'none' : '';
+    this.front.style.visibility = '';
     this.front.style.transform = `${turn(hinge)} translateX(${-hinge}px)`;
 
-    this.wrap.style.display = '';
-    this.wrap.style.visibility = open ? '' : 'hidden';
+    // Keep the back endpaper & birch-grove ghost completely out of the render tree while deg < 90°,
+    // so it can never bleed through the front cover when hovering or starting a cover flip.
+    this.wrap.style.display = open ? '' : 'none';
+    this.wrap.style.visibility = '';
     this.wrap.style.opacity = '';
+    this.root.classList.toggle('pv-cover-turn', !this.single && open);
     this.flap.style.transform = `${turn(a)} translateZ(${-depth}px) scaleX(${(W - a) / W}) rotateY(180deg) translateX(${-W}px)`;
 
     if (this.strip.style.display !== '') {
@@ -692,6 +702,8 @@ export class PageFlip {
       this.drawCoverFlip();
       return;
     }
+    this.front.style.display = '';
+    this.root.classList.remove('pv-cover-turn');
     this.shade(this.front);
     const { W, H } = this;
     const cy = t.cy;
