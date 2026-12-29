@@ -3,7 +3,7 @@
   "repositories": {
     "patchlog": {
       "url": "https://github.com/EytleBB/Eytle-Patch-Log.git",
-      "commit": "3bc2719f277c5b28b7e7f6e90db6257e9d67be75"
+      "commit": "efb583c586e1783f03ccc32f0f2128d80cea7d87"
     },
     "museum": {
       "url": "https://github.com/EytleBB/Eytle-Museum.git",
