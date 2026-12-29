@@ -52,6 +52,12 @@ export const DATA = {
       pixelated: true,
       tags: ['Minecraft', 'Utility'],
     },
+    {
+      name: '网址导航', nameEn: 'Eytle Nav', nameKo: '웹 내비게이션',
+      url: '/nav', external: false,
+      icon: 'images/nav-icon.svg',
+      tags: ['Startpage', 'Utility'],
+    },
   ],
 
   downloads: [

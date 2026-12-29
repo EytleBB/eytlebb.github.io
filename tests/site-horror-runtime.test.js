@@ -267,7 +267,7 @@ test('gallery faces have persistent distinct identities and reduced motion keeps
 });
 
 test('all public HTML entries read tab state synchronously before CSS, with one appropriate renderer', () => {
-  for (const filename of ['index.html', 'museum.html', 'mc-calc.html', 'museum-admin.html']) {
+  for (const filename of ['index.html', 'museum.html', 'mc-calc.html', 'museum-admin.html', 'nav.html']) {
     const html = fs.readFileSync(path.join(root, filename), 'utf8');
     const scripts = [...html.matchAll(/<script\b[^>]*>/gi)];
     const states = scripts.filter(match => /\bsrc=["'](?:\.\/)?js\/site-horror-state\.js(?:\?[^"']*)?["']/i.test(match[0]));
@@ -298,7 +298,7 @@ test('only the museum transition activates persistent horror; ordinary pages onl
   assert.deepEqual(calls.map(call => call.file), ['museum.js']);
   const museum = fs.readFileSync(path.join(root, 'js/museum.js'), 'utf8');
   assert.match(museum.slice(Math.max(0, calls[0].index - 45), calls[0].index), /onActivate\(\)\s*\{/);
-  for (const filename of ['index.html', 'mc-calc.html', 'museum-admin.html']) {
+  for (const filename of ['index.html', 'mc-calc.html', 'museum-admin.html', 'nav.html']) {
     assert.equal([...fs.readFileSync(path.join(root, filename), 'utf8').matchAll(activate)].length, 0);
   }
 });

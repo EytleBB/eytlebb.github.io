@@ -7,7 +7,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 PAGES = {path: '/index.html' for path in ('/', '/projects', '/tools', '/patchlog', '/gallery', '/downloads')}
-PAGES.update({'/museum': '/museum.html', '/admin': '/museum-admin.html', '/mc-calc': '/mc-calc.html'})
+PAGES.update({'/museum': '/museum.html', '/admin': '/museum-admin.html', '/mc-calc': '/mc-calc.html', '/nav': '/nav.html'})
 LEGACY = {
     '/index.html': '/',
     '/museum.html': '/museum',
@@ -15,6 +15,7 @@ LEGACY = {
     '/museum-admin': '/admin',
     '/museum-admin.html': '/admin',
     '/mc-calc.html': '/mc-calc',
+    '/nav.html': '/nav',
 }
 
 
