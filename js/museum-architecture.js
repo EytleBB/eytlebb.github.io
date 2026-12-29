@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { Reflector } from 'three/addons/objects/Reflector.js';
 import { LIGHTING_LAYOUT } from './museum-lighting-layout.js?v=lighting-20260922-r6';
-import { buildRotunda, buildDisplay, buildRelief, DOME_X, DOME_Z, SOFFIT_OFFSET } from './museum-rotunda.js?v=landings-20261216';
+import { buildRotunda, buildDisplay, buildRelief, DOME_X, DOME_Z, SOFFIT_OFFSET } from './museum-rotunda.js?v=museum-seams-20261229';
 import { createStarlight } from './museum-starlight.js?v=landings-20261216';
 
 import { createWater, waterShader } from './museum-water.js?v=museum-warmup-20261216';
@@ -45,8 +45,8 @@ export function createMuseumArchitecture({ scene, renderer, camera, halfWidth, c
         const isSlate = finishType === 'slate';
         const isDarkMetal = finishType === 'darkMetal';
         shader.uniforms.grainMap = { value: isWood ? walnut : isLime ? lime : brush };
-        if (!isBrass) {
-          shader.uniforms.detailMap = { value: isWood ? walnutSurface : isLime ? limeSurface : graniteSurface };
+        if (!isBrass && !isDarkMetal) {
+          shader.uniforms.detailMap = { value: isWood ? walnutSurface : limeSurface };
         }
         const uvScale = isBrass ? 'vec2(0.7, 1.45)'
           : isWood ? 'vec2(0.81)'
@@ -59,7 +59,7 @@ export function createMuseumArchitecture({ scene, renderer, camera, halfWidth, c
              diffuseColor.rgb *= (0.83 + 0.34 * grainColor.r) * (0.92 + 0.14 * (1.0 - patina));`
           : isSlate
           ? `vec3 detail = texture2D(detailMap, grainUV).rgb;
-             diffuseColor.rgb *= (0.87 + 0.22 * (detail.b - 0.5)) * (0.92 + 0.16 * grainColor.r);`
+             diffuseColor.rgb *= (0.94 + 0.55 * (detail.b - 0.923)) * (0.92 + 0.16 * grainColor.r);`
           : isDarkMetal
           ? `float darkPatina = fibre(grainCoord * 1.7) * 0.6 + fibre(grainCoord * 6.4) * 0.4;
              diffuseColor.rgb *= (0.84 + 0.30 * grainColor.r) * (0.90 + 0.18 * (1.0 - darkPatina));`
@@ -75,13 +75,13 @@ export function createMuseumArchitecture({ scene, renderer, camera, halfWidth, c
           ? `float woodPore = fibre(grainCoord * vec2(78.0, 2.2));
              roughnessFactor = clamp(roughnessFactor + covePower * ((detail.b - 0.557) * 4.0 + (woodPore - 0.5) * 0.20), 0.28, 0.90);`
           : isSlate
-          ? `roughnessFactor = clamp(roughnessFactor + covePower * ((detail.b - 0.77) * 3.0 + 0.24 * (grainColor.r - 0.5)), 0.24, 0.86);`
+          ? `roughnessFactor = clamp(roughnessFactor + covePower * ((detail.b - 0.923) * 4.2 + 0.24 * (grainColor.r - 0.5)), 0.24, 0.86);`
           : `roughnessFactor = clamp(roughnessFactor + covePower * (0.36 * (grainColor.r - 0.5) + 0.24 * (darkPatina - 0.5)), 0.20, 0.84);`;
 
         const metalPatch = isBrass
           ? `metalnessFactor = clamp(metalnessFactor * (1.0 - 0.09 * (1.0 - grainColor.r) - 0.26 * smoothstep(0.52, 0.92, patina)), 0.0, 1.0);`
           : isSlate
-          ? `metalnessFactor = clamp(metalnessFactor * (0.72 + 0.58 * grainColor.r - 0.45 * (detail.b - 0.77)), 0.0, 1.0);`
+          ? `metalnessFactor = clamp(metalnessFactor * (0.74 + 0.52 * grainColor.r - 1.5 * (detail.b - 0.923)), 0.0, 1.0);`
           : isDarkMetal
           ? `metalnessFactor = clamp(metalnessFactor * (0.78 + 0.38 * grainColor.r - 0.28 * smoothstep(0.52, 0.90, darkPatina)), 0.0, 1.0);`
           : '';
@@ -93,7 +93,7 @@ export function createMuseumArchitecture({ scene, renderer, camera, halfWidth, c
           : isWood
           ? `(detail.rg - 0.5) * 4.8 + vec2(0.0, (woodPore - 0.5) * 0.12)`
           : isSlate
-          ? `(detail.rg - 0.5) * 2.1 + vec2(0.0, 0.10 * (grainColor.r - 0.5))`
+          ? `(detail.rg - 0.5) * 1.45 + vec2(0.0, 0.10 * (grainColor.r - 0.5))`
           : `vec2(0.10 * (darkPatina - 0.5), 0.24 * (grainColor.r - 0.5))`;
 
         shader.fragmentShader = shader.fragmentShader
@@ -133,8 +133,12 @@ export function createMuseumArchitecture({ scene, renderer, camera, halfWidth, c
             grainCoord = vec2(uv.x, position.y * length(instanceMatrix[1].xyz));
             vWorldPos = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;
           #else
-            grainCoord = vec2(position.z + position.x, position.y);
             vWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
+            // Use continuous world coordinates across recycled chunk seams;
+            // keep horizontal ceiling slabs isotropic on XZ without diagonal smearing.
+            grainCoord = ${finishType === 'slate' ? 'vWorldPos.xz'
+              : (finishType === 'brass' || finishType === 'darkMetal') ? 'vec2(vWorldPos.z + vWorldPos.x, vWorldPos.y + vWorldPos.x * 0.5)'
+              : 'vec2(vWorldPos.z + vWorldPos.x, vWorldPos.y)'};
           #endif`);
       shader.fragmentShader = shader.fragmentShader
         .replace('#include <common>', `#include <common>
@@ -265,15 +269,18 @@ export function createMuseumArchitecture({ scene, renderer, camera, halfWidth, c
     float aa = max(0.027, 0.5 * fwidth(phase));
     float d = abs(fract(phase) - 0.5);
     float bands = 1.0 - (smoothstep(-aa, aa, d + 0.042) - smoothstep(-aa, aa, d - 0.042));
-    float rim = exp(-7.5 * t);
+    // Fade bay-local Z directionality to zero before the chunk boundary (t = 1).
+    float bayFade = 1.0 - smoothstep(0.66, 0.96, t);
+    float rim = exp(-7.5 * t) * bayFade;
     float outerEave = smoothstep(0.68, 1.0, t);
     // Directional warm grazing radiance from the oval cove + cool indigo vault spill.
     vec3 rimDir = normalize(vec3(-p.x, 0.36, -p.y) + vec3(0.0, 0.001, 0.0));
-    addArchLight(rimDir, warmKey * (0.58 * rim + 0.14 * (1.0 - t)) * bands,
+    addArchLight(rimDir, warmKey * (0.58 * rim + 0.14 * (1.0 - t) * bayFade) * bands,
       normal, Vdir, diffuseColor.rgb, roughnessFactor, metalnessFactor, archDiff, archSpec);
-    addArchLight(vec3(-sign(p.x) * 0.25, -0.55, 0.0), warmKey * 0.24 * outerEave * bands,
+    float smoothX = clamp(p.x / 2.2, -1.0, 1.0);
+    addArchLight(normalize(vec3(-smoothX * 0.25, -0.55, 0.0)), warmKey * 0.24 * outerEave * bands,
       normal, Vdir, diffuseColor.rgb, roughnessFactor, metalnessFactor, archDiff, archSpec);
-    addArchLight(normalize(vec3(-p.x * 0.35, -0.85, -p.y * 0.2)), coolSky * 0.16 * (1.0 - 0.5 * t) * bands,
+    addArchLight(normalize(vec3(-p.x * 0.35, -0.85, -p.y * 0.2 * bayFade)), coolSky * 0.16 * (1.0 - 0.5 * t) * bands,
       normal, Vdir, diffuseColor.rgb, roughnessFactor, metalnessFactor, archDiff, archSpec);
     indirect = (amber * 0.085 * rim + vec3(0.007, 0.013, 0.032) * (1.0 - t)) * bands;
     reflectedLight.indirectDiffuse *= 0.36 + 0.64 * bands;
@@ -322,8 +329,8 @@ export function createMuseumArchitecture({ scene, renderer, camera, halfWidth, c
     float shade = 1.0 - 0.68 * nearPoolEdge * (1.0 - smoothstep(0.35, 2.3, height));
     reflectedLight.indirectSpecular *= shade;
     reflectedLight.indirectDiffuse *= shade;
-    float sideSign = sign(vWorldPos.x + 1e-5);
-    addArchLight(normalize(vec3(-sideSign * 0.55, 0.85, 0.0)), warmKey * 0.65 * shade,
+    float smoothSide = clamp(vWorldPos.x * 0.45, -1.0, 1.0);
+    addArchLight(normalize(vec3(-smoothSide * 0.55, 0.85, 0.0)), warmKey * 0.65 * shade,
       normal, Vdir, diffuseColor.rgb, roughnessFactor, metalnessFactor, archDiff, archSpec);
     addArchLight(vec3(0.0, 1.0, 0.0), coolSky * 0.26 * shade,
       normal, Vdir, diffuseColor.rgb, roughnessFactor, metalnessFactor, archDiff, archSpec);
@@ -333,12 +340,12 @@ export function createMuseumArchitecture({ scene, renderer, camera, halfWidth, c
     float grain = fibre(grainCoord * vec2(96.0, 2.3));
     float topCove = exp(-abs(height - 3.72) * 2.25);
     float botCove = exp(-abs(height - 0.12) * 2.65);
-    float sideSign = sign(vWorldPos.x + 1e-5);
+    float smoothSide = clamp(vWorldPos.x * 0.45, -1.0, 1.0);
     // Real directional grazing light from top & bottom LED strips + cool overhead dome fill.
     // Replaces flat height-only tinting so walnut slats show directional depth & satin grain sheen.
-    vec3 upDir = normalize(vec3(-sideSign * 0.32, max(0.18, 3.86 - height), 0.0));
-    vec3 lowDir = normalize(vec3(-sideSign * 0.26, min(-0.14, 0.04 - height), 0.0));
-    vec3 skyDir = normalize(vec3(-sideSign * 0.82, max(0.35, 6.2 - height), 0.0));
+    vec3 upDir = normalize(vec3(-smoothSide * 0.32, max(0.18, 3.86 - height), 0.0));
+    vec3 lowDir = normalize(vec3(-smoothSide * 0.26, min(-0.14, 0.04 - height), 0.0));
+    vec3 skyDir = normalize(vec3(-smoothSide * 0.82, max(0.35, 6.2 - height), 0.0));
     addArchLight(upDir, warmKey * (0.28 + 2.35 * topCove),
       normal, Vdir, diffuseColor.rgb, roughnessFactor, metalnessFactor, archDiff, archSpec);
     addArchLight(lowDir, vec3(1.0, 0.58, 0.26) * (0.14 + 2.15 * botCove),
@@ -352,10 +359,10 @@ export function createMuseumArchitecture({ scene, renderer, camera, halfWidth, c
   materials.screen = finish(0x16141d, 0.62, 0.35, `
     float topCove = exp(-abs(height - 3.72) * 2.2);
     float botCove = exp(-abs(height - 0.12) * 2.8);
-    float sideSign = sign(vWorldPos.x + 1e-5);
-    addArchLight(normalize(vec3(-sideSign * 0.3, 1.0, 0.0)), warmKey * 0.45 * topCove,
+    float smoothSide = clamp(vWorldPos.x * 0.45, -1.0, 1.0);
+    addArchLight(normalize(vec3(-smoothSide * 0.3, 1.0, 0.0)), warmKey * 0.45 * topCove,
       normal, Vdir, diffuseColor.rgb, roughnessFactor, metalnessFactor, archDiff, archSpec);
-    addArchLight(normalize(vec3(-sideSign * 0.3, -1.0, 0.0)), amber * 0.35 * botCove,
+    addArchLight(normalize(vec3(-smoothSide * 0.3, -1.0, 0.0)), amber * 0.35 * botCove,
       normal, Vdir, diffuseColor.rgb, roughnessFactor, metalnessFactor, archDiff, archSpec);
     indirect = amber * (0.002 + 0.04 * topCove);
   `, 'darkMetal');
@@ -569,28 +576,47 @@ export function createMuseumArchitecture({ scene, renderer, camera, halfWidth, c
         vec3 direct = vec3(0.0);
         vec3 spec = vec3(0.0);
 
-        // 1. Cool starry-dome overhead skylight pool along the central blue stone aisle.
-        vec3 domeVec = vec3(-p.x, 5.9, -domeZ);
-        float domeDist2 = dot(domeVec, domeVec);
-        vec3 domeL = domeVec * inversesqrt(domeDist2);
-        float domePool = exp(-(p.x * p.x * 0.14 + domeZ * domeZ * 0.055));
-        vec3 coolRad = vec3(0.22, 0.38, 0.72) * (0.28 + 0.72 * domePool) * poolStrength;
-        direct += albedo * coolRad * max(dot(N, domeL), 0.0);
-        spec += coolRad * ggxSpec(N, view, domeL, rough) * 0.042;
+        // 1. Cool starry-dome overhead skylight: vertical ambient fill plus a
+        // seamless sum of the two nearest 14 m oval domes (zero chunk-seam jump).
+        vec3 skyBase = vec3(0.22, 0.38, 0.72) * 0.28 * poolStrength;
+        direct += albedo * skyBase * max(N.y, 0.0);
+        spec += skyBase * ggxSpec(N, view, vec3(0.0, 1.0, 0.0), rough) * 0.024;
+        float domeNextZ = domeZ - (domeZ >= 0.0 ? stationSpacing : -stationSpacing);
+        for (int i = 0; i < 2; i++) {
+          float dz = i == 0 ? domeZ : domeNextZ;
+          float env = smoothstep(stationSpacing, stationSpacing * 0.55, abs(dz));
+          vec3 domeVec = vec3(-p.x, 5.9, -dz);
+          vec3 domeL = domeVec * inversesqrt(dot(domeVec, domeVec));
+          float domePool = exp(-(p.x * p.x * 0.14 + dz * dz * 0.055)) * env;
+          vec3 coolRad = vec3(0.22, 0.38, 0.72) * 0.72 * domePool * poolStrength;
+          direct += albedo * coolRad * max(dot(N, domeL), 0.0);
+          spec += coolRad * ggxSpec(N, view, domeL, rough) * 0.042;
+        }
 
-        // 2. Warm artwork-spot spill pools + normal-mapped granite glints in front of paintings.
-        float sideSign = sign(p.x + 1e-5);
-        vec3 spotVec = vec3(sideSign * 2.18 - p.x, 2.85, -artZ);
-        float spotDist2 = dot(spotVec, spotVec);
-        vec3 spotL = spotVec * inversesqrt(spotDist2);
-        float spotPool = exp(-(pow(x - 2.22, 2.0) * 0.62 + artZ * artZ * 0.36));
-        vec3 warmRad = vec3(1.0, 0.74, 0.45) * spotPool * 0.96 * poolStrength;
-        direct += albedo * warmRad * max(dot(N, spotL), 0.0);
-        spec += warmRad * ggxSpec(N, view, spotL, rough) * (0.056 + 0.036 * apron);
+        // 2. Warm artwork-spot spill pools: sum both corridor sides and both
+        // nearest 7 m stations (zero jump across 7 m / 14 m seams or x = 0).
+        float artNextZ = artZ - (artZ >= 0.0 ? halfBay : -halfBay);
+        for (int sideIdx = 0; sideIdx < 2; sideIdx++) {
+          float sideSign = sideIdx == 0 ? -1.0 : 1.0;
+          float dx = p.x - sideSign * 2.22;
+          float xFalloff = exp(-dx * dx * 0.62);
+          if (xFalloff < 0.002) continue;
+          for (int i = 0; i < 2; i++) {
+            float az = i == 0 ? artZ : artNextZ;
+            float env = smoothstep(halfBay, halfBay * 0.52, abs(az));
+            vec3 spotVec = vec3(sideSign * 2.18 - p.x, 2.85, -az);
+            vec3 spotL = spotVec * inversesqrt(dot(spotVec, spotVec));
+            float spotPool = xFalloff * exp(-az * az * 0.36) * env;
+            vec3 warmRad = vec3(1.0, 0.74, 0.45) * spotPool * 0.96 * poolStrength;
+            direct += albedo * warmRad * max(dot(N, spotL), 0.0);
+            spec += warmRad * ggxSpec(N, view, spotL, rough) * (0.056 + 0.036 * apron);
+          }
+        }
 
-        // 3. Grazing warm sill light along the water/plinth edge.
+        // 3. Grazing warm sill light along the water/plinth edge (smooth across x = 0).
         float sill = exp(-abs(x - 2.92) * 4.4);
-        vec3 sillL = normalize(vec3(sideSign * 0.88, 0.26, 0.0));
+        float smoothSide = clamp(p.x / 1.5, -1.0, 1.0);
+        vec3 sillL = normalize(vec3(smoothSide * 0.88, 0.26, 0.0));
         vec3 sillRad = vec3(0.95, 0.54, 0.22) * sill * poolStrength;
         direct += albedo * sillRad * 0.24;
         spec += sillRad * ggxSpec(N, view, sillL, max(0.24, rough)) * 0.038;
