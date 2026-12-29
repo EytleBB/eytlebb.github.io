@@ -251,8 +251,8 @@ test('forest-scene keeps every birch trunk position identical across default/win
   const TRUNK_SHADES = new Set([
     '#152a38', '#192d3b', '#13232f',
     '#97a99d', '#6e8377', '#4c6156',
-    '#15273a', '#18293b', '#132131',
-    '#90a6b8', '#627a8e', '#42586b',
+    '#142639', '#17283a', '#122030',
+    '#8fa4b6', '#5d7589', '#3f5568',
   ]);
   const frames = new Map();
   const mutations = [];
@@ -362,6 +362,19 @@ test('forest-scene defaults safely when data-season is absent, supports winter b
   assert.equal(reduced.canvas.hidden, true);
 });
 
+test('forest-scene replaces nocturnal owl with winter peninsula fox in Winter Night while keeping owl in Classic Night', () => {
+  const winterNight = createForestHarness({ theme: 'night', season: 'winter' });
+  winterNight.tick(100);
+  winterNight.tick(180);
+  assert.ok(winterNight.tracker.fillStyles.has('#7b4532'), 'Winter Night draws the moonlit chestnut-russet winter fox');
+  assert.ok(winterNight.tracker.fillStyles.has('#cad3dc'), 'Winter Night draws the fox moonlit silver-cream ruff/tail tip');
+  assert.equal(winterNight.tracker.fillStyles.has('#dfa046'), false, 'Winter Night omits the classic owl');
+
+  const classicNight = createForestHarness({ theme: 'night', season: 'default' });
+  classicNight.tick(100);
+  assert.ok(classicNight.tracker.fillStyles.has('#dfa046'), 'Classic Night preserves the perched owl');
+  assert.equal(classicNight.tracker.fillStyles.has('#7b4532'), false, 'Classic Night never draws the winter fox');
+});
 test('forest-scene EytleForestLens paints Winter Night <-> Winter Day opposite portal without circular border and respects horror', () => {
   const h = createForestHarness({ theme: 'night', season: 'winter' });
   const lensTracker = {
@@ -467,8 +480,8 @@ test('ambient motion switches between warm upward pollen and winter downward sno
     tick(116);
     assert.equal(tracker.arcs, 32, 'winter desktop renders 32 snowflakes/frost motes');
     assert.ok(
-      tracker.colorStops.some(c => c.includes('238,247,255') || c.includes('184,216,244')),
-      'Winter Night snowfall uses silver-ice palette',
+      tracker.colorStops.some(c => c.includes('242,246,250') || c.includes('188,214,238')),
+      'Winter Night snowfall uses silver-pearl ice palette',
     );
     const yFrame1 = tracker.translates.map(([, y]) => y);
 
@@ -481,12 +494,12 @@ test('ambient motion switches between warm upward pollen and winter downward sno
     }
     assert.ok(movedDown >= 28, `expected winter flakes to drift downward (${movedDown}/32 moved down)`);
 
-    // Winter Day uses snow-white + cool glacial-slate tones
+    // Winter Day uses alabaster snow-white + cool glacial-slate tones
     root.dataset.theme = 'day';
     tracker.colorStops.length = 0;
     tick(180);
     assert.ok(
-      tracker.colorStops.some(c => c.includes('255,255,255') || c.includes('116,144,168')),
+      tracker.colorStops.some(c => c.includes('255,253,249') || c.includes('116,140,162')),
       'Winter Day snowfall uses snow-white & glacial-slate palette',
     );
 

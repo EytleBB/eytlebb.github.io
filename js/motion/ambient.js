@@ -139,18 +139,18 @@ export function initAmbientMotion() {
         const isSpeck = mote.depth >= 0.78;
         const twinkle = 0.5 + 0.5 * Math.sin(now * (isSpeck ? 0.0018 : 0.0009) + mote.phase);
         const rgb = day
-          ? (mote.tone === 'bright' ? '255,255,255' : '116,144,168')
-          : (mote.tone === 'bright' ? '238,247,255' : '184,216,244');
+          ? (mote.tone === 'bright' ? '255,253,249' : '116,140,162')
+          : (mote.tone === 'bright' ? '242,246,250' : '188,214,238');
         const peakAlpha = isBokeh
-          ? ((day ? 0.12 : 0.10) + twinkle * (day ? 0.14 : 0.12))
+          ? ((day ? 0.14 : 0.12) + twinkle * (day ? 0.14 : 0.12))
           : isSpeck
-            ? ((day ? 0.26 : 0.24) + twinkle * twinkle * (day ? 0.36 : 0.42))
-            : ((day ? 0.24 : 0.22) + twinkle * (day ? 0.22 : 0.24));
+            ? ((day ? 0.28 : 0.26) + twinkle * twinkle * (day ? 0.36 : 0.42))
+            : ((day ? 0.30 : 0.28) + twinkle * (day ? 0.24 : 0.24));
 
-        const r = mote.radius * (isBokeh ? 2.2 : 1.5);
+        const r = mote.radius * (isBokeh ? 2.0 : 1.38);
         const grad = ctx.createRadialGradient(0, 0, 0, 0, 0, r);
         grad.addColorStop(0, `rgba(${rgb},${peakAlpha.toFixed(3)})`);
-        grad.addColorStop(0.45, `rgba(${rgb},${(peakAlpha * 0.46).toFixed(3)})`);
+        grad.addColorStop(0.54, `rgba(${rgb},${(peakAlpha * 0.56).toFixed(3)})`);
         grad.addColorStop(1, `rgba(${rgb},0)`);
 
         ctx.save();

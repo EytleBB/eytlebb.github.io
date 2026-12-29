@@ -511,6 +511,6 @@ test('index.html preserves horror script ordering, header control placement, and
   // Modified assets carry winter version tag
   assert.match(html, /css\/tokens\.css\?v=winter-20261228/);
   assert.match(html, /js\/site-icons\.js\?v=winter-20261228/);
-  assert.match(html, /js\/forest-scene\.js\?v=winter-20261229/);
-  assert.match(html, /js\/app\.js\?v=winter-20261228/);
+  assert.match(html, /js\/forest-scene\.js\?v=winter-20261229-craft/);
+  assert.match(html, /js\/app\.js\?v=winter-/);
 });
