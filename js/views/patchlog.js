@@ -439,7 +439,7 @@ export function renderPatchlog(stage, data = null) {
 
     if (small) {
       const headerBottom = cachedHeaderBottom;
-      const textLeft = bookLeft + (flip.single ? 57 : 45) * flip.scale;
+      const textLeft = bookLeft + (flip.single ? flip.spine + 57 : 45) * flip.scale;
       const textTop = bookTop + 53 * flip.scale;
       const cornerAngle = 18 - cornerHover * 2;
       const tanA = Math.tan(cornerAngle * Math.PI / 180);

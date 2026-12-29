@@ -109,6 +109,8 @@ test('patchlog assets, PageFlip reader wiring, seamless textures and standalone 
   assert.match(css, /cover-night\.webp/);
   assert.match(css, /\.pf\b[\s\S]*?--pf-font:\s*var\(--font-log\)/);
   assert.match(css, /\.pf-book\b/);
+  assert.match(css, /\.pf-clip\b/);
+  assert.match(css, /\.pf\[data-mode="single"\] \.pf-clip\b/);
   assert.match(css, /\.pf-page\.right\b/);
   assert.match(css, /\.pf-page\.is-cover\b/);
   assert.match(css, /stitchTiles='stitch'/);
@@ -144,6 +146,8 @@ test('patchlog assets, PageFlip reader wiring, seamless textures and standalone 
   assert.match(pageFlip, /setChapters\(/);
   assert.match(pageFlip, /setEndpaper\(/);
   assert.match(pageFlip, /drawCoverFlip\(/);
+  assert.match(pageFlip, /const SINGLE_PEEK\b/);
+  assert.match(pageFlip, /leftSlotFor\(/);
   assert.match(pageFlip, /const isCoverTurn = this\.hasCover && Math\.min\(fromK, toK\) === 0/);
   assert.match(pageFlip, /const singleBack = isCoverTurn/);
   assert.match(pageFlip, /startDates/);
