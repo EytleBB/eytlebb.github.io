@@ -372,8 +372,6 @@ renderer.toneMapping = THREE.AgXToneMapping;
 renderer.toneMappingExposure = 1.04;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
-renderer.shadowMap.autoUpdate = false;
-renderer.shadowMap.needsUpdate = true;
 let contextLost = false;
 
 canvas.addEventListener('webglcontextlost', (e) => {
@@ -1304,6 +1302,7 @@ function fitArtwork(pic, frame, tex, imageIndex) {
     slot.shadow.scale.set(w + 2 * border + 0.32, h + 2 * border + 0.32, 1);
     plaques.layout(slot, w, border);
     slot.titlePlaque.position.y = ART_Y - h / 2 - border - 0.15;
+    if (slot.titleShadow) slot.titleShadow.position.y = slot.titlePlaque.position.y;
   }
 }
 
@@ -1363,9 +1362,9 @@ const frameShadow = new THREE.ShaderMaterial({
     varying vec2 halfSize;
     void main() {
       float contact = length(max(abs(offset) - halfSize, 0.0));
-      float shadowDistance = length(max(abs(offset + vec2(0.0, 0.068)) - halfSize, 0.0));
-      float shade = 0.44 * exp(-54.0 * contact) + 0.36 * (1.0 - smoothstep(0.0, 0.084, shadowDistance));
-      gl_FragColor = vec4(0.0, 0.0, 0.0, shade * (1.0 - smoothstep(16.0, 40.0, gl_FragCoord.z / gl_FragCoord.w)));
+      float shadowDistance = length(max(abs(offset + vec2(0.0, 0.074)) - halfSize, 0.0));
+      float shade = 0.48 * exp(-52.0 * contact) + 0.42 * (1.0 - smoothstep(0.0, 0.105, shadowDistance));
+      gl_FragColor = vec4(0.0, 0.0, 0.0, min(0.78, shade) * (1.0 - smoothstep(24.0, 56.0, gl_FragCoord.z / gl_FragCoord.w)));
     }`,
   transparent: true, depthWrite: false,
 });
@@ -1414,10 +1413,17 @@ function makeArtwork(parent, side, localZ, imageIndex, createDisplay) {
         reflectedLight.directDiffuse = diffuseColor.rgb * (1.0 - exp(-printIllumination * 1.6));
         reflectedLight.indirectDiffuse += diffuseColor.rgb * 0.16;
         reflectedLight.directSpecular *= 0.14;
+        #ifdef USE_MAP
+          // Consistent inner frame rabbet shadow across every distance (no shadow-pool pop).
+          float topLip = smoothstep(0.0, 0.030, 1.0 - vMapUv.y);
+          float sideLip = smoothstep(0.0, 0.012, min(vMapUv.x, 1.0 - vMapUv.x));
+          float rabbetAO = mix(0.68, 1.0, topLip) * mix(0.86, 1.0, sideLip);
+          reflectedLight.directDiffuse *= rabbetAO;
+          reflectedLight.indirectDiffuse *= mix(0.82, 1.0, topLip * sideLip);
+        #endif
       `);
   };
   pic.material.customProgramCacheKey = () => 'museum-rag-print';
-  pic.receiveShadow = true;
   pic.position.set(picX, ART_Y, localZ);
   pic.rotation.y = ry;
   pic.userData.pickable = true;
@@ -1524,24 +1530,12 @@ function makePictureLight(parent, side) {
   return fixture;
 }
 
-const MAX_SHADOW_SPOT_LIGHTS = 4;
-let lastShadowSignature = '';
-
 function ensurePictureSpotPool() {
   while (pictureSpotPool.length < MAX_REAL_SPOT_LIGHTS) {
     const spot = new THREE.SpotLight(0xffefd9, 0, 0.01, Math.PI / 6.5, 0.5, 2);
     const target = new THREE.Object3D();
     spot.target = target;
-    const castsShadow = pictureSpotPool.length < MAX_SHADOW_SPOT_LIGHTS;
-    spot.castShadow = castsShadow;
-    if (castsShadow) {
-      spot.shadow.mapSize.set(512, 512);
-      spot.shadow.bias = -0.0005;
-      spot.shadow.normalBias = 0.018;
-      spot.shadow.radius = 2.6;
-      spot.shadow.camera.near = 0.25;
-      spot.shadow.camera.far = 5.0;
-    }
+    spot.castShadow = false;
     spot.visible = true; // keep the shader light count stable: the pool size is the hard cap.
     scene.add(spot, target);
     pictureSpotPool.push({ spot, target });
@@ -1554,6 +1548,7 @@ function updatePictureSpotPool() {
     for (const slot of chunk.slots) {
       slot.shadow.visible = slot.frame.visible;
       if (slot.standShadow) slot.standShadow.visible = slot.stand.visible;
+      if (slot.titleShadow) slot.titleShadow.visible = slot.titlePlaque.visible;
     }
   }
   const activeFixtures = [];
@@ -1571,7 +1566,6 @@ function updatePictureSpotPool() {
   }
   activeFixtures.sort((a, b) => a.distanceSq - b.distanceSq);
 
-  let shadowSignature = destruction.count > 0 ? 'debris' : '';
   for (let i = 0; i < pictureSpotPool.length; i++) {
     const pooled = pictureSpotPool[i];
     const fixture = activeFixtures[i];
@@ -1590,15 +1584,6 @@ function updatePictureSpotPool() {
     pooled.spot.decay = fixture.spotDecay;
     pooled.spot.position.copy(fixture.worldLightPosition);
     pooled.target.position.copy(fixture.worldTargetPosition);
-    if (i < MAX_SHADOW_SPOT_LIGHTS) {
-      shadowSignature += `|${fixture.worldLightPosition.x.toFixed(2)},${fixture.worldLightPosition.y.toFixed(2)},${fixture.worldLightPosition.z.toFixed(2)},${fixture.spotAngle.toFixed(3)},${pooled.spot.intensity.toFixed(1)}`;
-    }
-  }
-  // Only re-render shadow maps when the nearest hero lights change or debris moves,
-  // avoiding redundant shadow passes on bloom and planar reflection draws.
-  if (destruction.count > 0 || shadowSignature !== lastShadowSignature) {
-    lastShadowSignature = shadowSignature;
-    renderer.shadowMap.needsUpdate = true;
   }
 }
 

@@ -9,6 +9,26 @@ export function createMuseumPlaques({ lang, halfWidth = 3 }) {
   const plaqueGeometry = new THREE.PlaneGeometry(PLAQUE_WIDTH, PLAQUE_HEIGHT);
   const standGeometry = STAND_PARTS.map(part => new THREE.BoxGeometry(...part.size));
   const titleGeometry = new THREE.BoxGeometry(0.74, 0.13, 0.028);
+  const titleShadowGeometry = new THREE.PlaneGeometry(0.74 + 0.22, 0.13 + 0.22);
+  const titleShadowMaterial = new THREE.ShaderMaterial({
+    vertexShader: `
+      varying vec2 vOffset;
+      void main() {
+        vOffset = position.xy;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }`,
+    fragmentShader: `
+      varying vec2 vOffset;
+      void main() {
+        vec2 halfSize = vec2(0.37, 0.065);
+        float contact = length(max(abs(vOffset) - halfSize, 0.0));
+        float drop = length(max(abs(vOffset + vec2(0.0, 0.040)) - halfSize, 0.0));
+        float shade = 0.42 * exp(-58.0 * contact) + 0.34 * (1.0 - smoothstep(0.0, 0.068, drop));
+        float fade = 1.0 - smoothstep(24.0, 56.0, gl_FragCoord.z / gl_FragCoord.w);
+        gl_FragColor = vec4(0.0, 0.0, 0.0, min(0.72, shade) * fade);
+      }`,
+    transparent: true, depthWrite: false,
+  });
   const standShadowGeometry = new THREE.PlaneGeometry(0.74, 0.52);
   standShadowGeometry.rotateX(-Math.PI / 2);
   const standShadowMaterial = new THREE.ShaderMaterial({
@@ -189,15 +209,16 @@ export function createMuseumPlaques({ lang, halfWidth = 3 }) {
     });
     const standShadow = new THREE.Mesh(standShadowGeometry, standShadowMaterial);
     standShadow.renderOrder = 7;
+    const titleShadow = new THREE.Mesh(titleShadowGeometry, titleShadowMaterial);
+    titleShadow.renderOrder = 7;
     const title = new THREE.Mesh(titleGeometry);
-    title.castShadow = true;
-    title.receiveShadow = true;
     // Three's default materials are immediately replaced on bind.
     plaque.material.dispose(); title.material.dispose();
     plaque.userData.kind = 'plaque'; plaque.userData.slot = slot;
-    slot.parent.add(plaque, title, stand, standShadow);
+    slot.parent.add(plaque, title, stand, standShadow, titleShadow);
     slot.stand = stand;
     slot.standShadow = standShadow;
+    slot.titleShadow = titleShadow;
     slot.plaque = plaque; slot.titlePlaque = title;
   }
   function layout(slot, width, frameBorder) {
@@ -213,6 +234,10 @@ export function createMuseumPlaques({ lang, halfWidth = 3 }) {
     }
     slot.titlePlaque.position.set(slot.side * (halfWidth - 0.03), 0.61, slot.frame.position.z);
     slot.titlePlaque.rotation.y = p.rotationY;
+    if (slot.titleShadow) {
+      slot.titleShadow.position.set(slot.side * (halfWidth - 0.005), slot.titlePlaque.position.y, slot.frame.position.z);
+      slot.titleShadow.rotation.y = p.rotationY;
+    }
   }
   function update(summary) {
     if (!summary?.id) return;
