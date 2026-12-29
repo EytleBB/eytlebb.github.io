@@ -3735,17 +3735,6 @@
       advanceCreature: dt > 0,
       dt,
     });
-    if (season === 'winter') {
-      // Whisper-thin frosted-glass rim along the circular winter Day <-> Night portal edge
-      lc.setTransform(dpr, 0, 0, dpr, 0, 0);
-      lc.globalCompositeOperation = 'source-over';
-      lc.globalAlpha = 1;
-      lc.strokeStyle = oppDay ? 'rgba(255, 255, 255, 0.58)' : 'rgba(186, 218, 246, 0.36)';
-      lc.lineWidth = 1.15;
-      lc.beginPath();
-      lc.arc(lens.cx - ox, lens.cy - oy, Math.max(0.5, lens.cr - 0.6), 0, TAU);
-      lc.stroke();
-    }
     lc.restore();
   }
 

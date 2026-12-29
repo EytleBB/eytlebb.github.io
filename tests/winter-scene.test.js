@@ -362,7 +362,7 @@ test('forest-scene defaults safely when data-season is absent, supports winter b
   assert.equal(reduced.canvas.hidden, true);
 });
 
-test('forest-scene EytleForestLens paints Winter Night <-> Winter Day opposite portal with frosted rim and respects horror', () => {
+test('forest-scene EytleForestLens paints Winter Night <-> Winter Day opposite portal without circular border and respects horror', () => {
   const h = createForestHarness({ theme: 'night', season: 'winter' });
   const lensTracker = {
     contexts: 0, draws: 0, arcs: 0, ellipses: 0, strokes: 0, fills: 0, fillRects: 0,
@@ -375,7 +375,7 @@ test('forest-scene EytleForestLens paints Winter Night <-> Winter Day opposite p
   h.context.EytleForestLens.update({ cx: 240, cy: 200, cr: 74, visible: true, season: 'winter' });
 
   assert.ok(lensTracker.draws > 0, 'lens renders opposite Winter Day plates');
-  assert.ok(lensTracker.strokes > 0, 'winter lens draws frosted circular rim');
+  assert.equal(lensTracker.strokes, 0, 'winter lens draws no extra circular border');
   assert.ok(h.tracker.fillStyles.has('#ecf1f5'), 'opposite Winter Day plates built for Winter Night hero');
 
   const drawsBeforeHorror = lensTracker.draws;
