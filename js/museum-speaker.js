@@ -67,10 +67,32 @@ export async function loadSpeakerModel(bronze) {
   const shell = scene.getObjectByName('RockShell');
   const grille = scene.getObjectByName('HoneycombGrille');
   // Warm bounce off the walnut below the original wall light.
-  shell.material.color.setRGB(2.05, 1.88, 1.64);
-  grille.material.color.setRGB(2.2, 2.04, 1.85);
-  grille.material.metalness = .36;
+  shell.material.color.setRGB(1.85, 1.68, 1.46);
+  grille.material.color.setRGB(1.95, 1.78, 1.60);
+  grille.material.metalness = .52;
+  grille.material.roughness = .38;
   grille.material.map.anisotropy = 4;
+  grille.material.onBeforeCompile = shader => {
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+        #ifdef USE_MAP
+          float gLuma = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
+          roughnessFactor = clamp(mix(0.88, 0.28, smoothstep(0.08, 0.55, gLuma)), 0.22, 0.94);
+        #endif`)
+      .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
+        #ifdef USE_MAP
+          metalnessFactor = clamp(metalnessFactor * smoothstep(0.06, 0.45, gLuma), 0.0, 1.0);
+        #endif`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        #ifdef USE_MAP
+          float gdx = dFdx(gLuma), gdy = dFdy(gLuma);
+          vec3 gdp1 = dFdx(-vViewPosition), gdp2 = dFdy(-vViewPosition);
+          vec3 gSurfGrad = cross(gdp2, normal) * gdx + cross(normal, gdp1) * gdy;
+          float gScale = inversesqrt(max(1e-12, dot(gSurfGrad, gSurfGrad)));
+          normal = normalize(normal - gSurfGrad * min(0.32, length(vec2(gdx, gdy)) * 2.4) * gScale);
+        #endif`);
+  };
+  grille.material.customProgramCacheKey = () => 'speaker-grille-pbr';
   shell.add(grille, scene.getObjectByName('AcousticBacking'));
   const rock = new THREE.Group();
   rock.add(shell, scene.getObjectByName('RockFlank'), scene.getObjectByName('RockFoot'));
