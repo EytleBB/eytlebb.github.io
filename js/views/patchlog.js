@@ -11,7 +11,7 @@ import {
   openingLine, splitParagraphs, stamp, trunkMonths, weekdayName,
 } from '../patchlog/diary-data.js';
 import { GROVE, groveMarkup } from '../patchlog/grove.js';
-import { PageFlip } from '../patchlog/page-flip.js?v=patchlog-20261229b';
+import { PageFlip } from '../patchlog/page-flip.js?v=patchlog-20261229c';
 
 const BOOKMARK_KEY = 'patchlog.page';
 const COVER = 'cover';

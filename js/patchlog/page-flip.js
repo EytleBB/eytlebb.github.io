@@ -101,10 +101,10 @@ export class PageFlip {
     book.append(this.measure, clip);
 
     const rulesDay = buildRules('rgba(38,36,30,0.32)');
-    const rulesNight = buildRules('rgba(218,226,236,0.13)');
-    const rulesHorror = buildRules('rgba(222,201,196,0.13)');
+    const rulesNight = buildRules('rgba(212,198,172,0.095)');
+    const rulesHorror = buildRules('rgba(212,184,180,0.095)');
     const grainDay = buildGrain();
-    const grainNight = buildGrain(0.68, 0.74, 0.82, 0.09, -0.03, 0.05, -0.02);
+    const grainNight = buildGrain(0.72, 0.67, 0.58, 0.08, -0.025, 0.045, -0.015);
     book.style.setProperty('--rule-l', rulesDay);
     book.style.setProperty('--rule-r', rulesDay);
     book.style.setProperty('--rule-day', rulesDay);
