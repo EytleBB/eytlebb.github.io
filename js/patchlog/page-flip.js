@@ -9,21 +9,21 @@ const LINE_H = 31.09375;
 
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 
-function buildRules() {
+function buildRules(fill = 'rgba(38,36,30,0.32)') {
   return 'url("data:image/svg+xml,' + encodeURIComponent(
-    '<svg xmlns="http://www.w3.org/2000/svg" width="437" height="592" fill="rgba(38,36,30,0.32)">' +
+    `<svg xmlns="http://www.w3.org/2000/svg" width="437" height="592" fill="${fill}">` +
     Array.from({ length: 20 }, (_, i) => `<rect y="${i * LINE_H}" width="437" height="1"/>`).join('') +
     '</svg>') + '")';
 }
 
-function buildGrain() {
-  const noise = (id, freq, k, b) => `<filter id="${id}" x="0" y="0" width="100%" height="100%">` +
+function buildGrain(r = 0.45, g = 0.38, b = 0.22, k1 = 0.24, b1 = -0.07, k2 = 0.12, b2 = -0.04) {
+  const noise = (id, freq, k, off) => `<filter id="${id}" x="0" y="0" width="100%" height="100%">` +
     `<feTurbulence type="fractalNoise" baseFrequency="${freq}" numOctaves="3" stitchTiles="stitch"/>` +
-    `<feColorMatrix values="0 0 0 0 .45 0 0 0 0 .38 0 0 0 0 .22 ${k} 0 0 0 ${b}"/></filter>` +
+    `<feColorMatrix values="0 0 0 0 ${r} 0 0 0 0 ${g} 0 0 0 0 ${b} ${k} 0 0 0 ${off}"/></filter>` +
     `<rect width="100%" height="100%" filter="url(#${id})"/>`;
   return 'url("data:image/svg+xml,' + encodeURIComponent(
     '<svg xmlns="http://www.w3.org/2000/svg" width="260" height="260">' +
-    noise('a', 0.75, 0.24, -0.07) + noise('b', 0.035, 0.12, -0.04) + '</svg>') + '")';
+    noise('a', 0.75, k1, b1) + noise('b', 0.035, k2, b2) + '</svg>') + '")';
 }
 
 function makePageEl() {
@@ -90,10 +90,19 @@ export class PageFlip {
 
     book.append(this.measure, this.left, this.under, this.front, this.wrap);
 
-    const rules = buildRules();
-    book.style.setProperty('--rule-l', rules);
-    book.style.setProperty('--rule-r', rules);
-    book.style.setProperty('--grain', buildGrain());
+    const rulesDay = buildRules('rgba(38,36,30,0.32)');
+    const rulesNight = buildRules('rgba(218,226,236,0.13)');
+    const rulesHorror = buildRules('rgba(222,201,196,0.13)');
+    const grainDay = buildGrain();
+    const grainNight = buildGrain(0.68, 0.74, 0.82, 0.09, -0.03, 0.05, -0.02);
+    book.style.setProperty('--rule-l', rulesDay);
+    book.style.setProperty('--rule-r', rulesDay);
+    book.style.setProperty('--rule-day', rulesDay);
+    book.style.setProperty('--rule-night', rulesNight);
+    book.style.setProperty('--rule-horror', rulesHorror);
+    book.style.setProperty('--grain', grainDay);
+    book.style.setProperty('--grain-day', grainDay);
+    book.style.setProperty('--grain-night', grainNight);
     root.append(book);
 
     this.bind();
@@ -735,9 +744,9 @@ export class PageFlip {
     const fade = Math.max(0, Math.min(1, len / 60, (x + W) / 80));
     const wide = Math.max(24, Math.min(len / 3, W * 0.3));
     this.shade(this.under, mx, my, Math.atan2(ny, nx), wide, fade,
-      'linear-gradient(to right,rgba(0,0,0,.34),transparent)');
+      'var(--pf-curl-under, linear-gradient(to right,rgba(0,0,0,.34),transparent))');
     this.shade(this.flap, W - mx, my, Math.atan2(ny, -nx), wide, fade,
-      'linear-gradient(to right,rgba(0,0,0,.2),rgba(255,255,255,.16) 22%,rgba(0,0,0,.05) 55%,transparent)');
+      'var(--pf-curl-flap, linear-gradient(to right,rgba(0,0,0,.2),rgba(255,255,255,.16) 22%,rgba(0,0,0,.05) 55%,transparent))');
   }
 
   shade(el, x, y, angle, width, opacity, background) {
