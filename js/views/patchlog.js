@@ -57,6 +57,10 @@ export function renderPatchlog(stage, data = null) {
   let frameRaf = 0;
   let want = 0;
   let amt = 0;
+  let desk = 0;
+  let deskInit = false;
+  let prevSmall = null;
+  let lastFrame = 0;
   let hoverTarget = 0;
   let cornerHover = 0;
   let cornerState = false;
@@ -249,15 +253,28 @@ export function renderPatchlog(stage, data = null) {
     return { o: k ? 1 : 0, out: flip.single ? (k ? 1 : 0) : (k > 2 ? 1 : 0) };
   }
 
-  function tickSheet() {
+  function tickSheet(now = performance.now()) {
     if (destroyed) return;
     frameRaf = requestAnimationFrame(tickSheet);
     const flip = view.pageFlip;
     if (!flip || !flip.W) return;
 
+    const dt = lastFrame ? Math.min(50, Math.max(4, now - lastFrame)) : 16.67;
+    lastFrame = now;
+
+    const pw = flip.W * flip.scale;
+    const ph = flip.H * flip.scale;
+    const w = pw * 0.86;
+    const h = ph * 0.86;
+    const gap = 18;
+    const small = narrow.matches || flip.single || (innerWidth - 2 * pw - w - gap) < 24;
+
     let { o, out } = sheetState(flip, flip.k);
     const turn = flip.turn;
     const coverTurn = Boolean(turn && Math.min(turn.fromK, turn.toK) === 0);
+    let deskTarget = out;
+    let deskTau = 120;
+
     if (turn) {
       const p = clamp01((flip.W - turn.cur[0]) / (2 * flip.W));
       const fromS = sheetState(flip, Math.min(turn.fromK, turn.toK));
@@ -270,16 +287,45 @@ export function renderPatchlog(stage, data = null) {
         o = coverTurn && !flip.single ? 0 : mix(fromS.o, toS.o, clamp01((p - 0.8) / 0.2));
         out = mix(fromS.out, toS.out, smoothstep(clamp01(p * 1.5)));
       }
+
+      if (!small) {
+        if (turn.mode === 'peek') {
+          deskTarget = sheetState(flip, turn.fromK).out;
+        } else if (turn.mode === 'drag') {
+          deskTarget = mix(fromS.out, toS.out, smoothstep(clamp01((p - 0.08) / 0.84)));
+          deskTau = 42;
+        } else {
+          const completing = turn.to[0] * turn.dir < 0;
+          const destK = completing ? turn.toK : turn.fromK;
+          const startOut = sheetState(flip, turn.fromK).out;
+          const destOut = sheetState(flip, destK).out;
+          if (destOut > startOut) {
+            deskTarget = destOut;
+          } else if (destOut < startOut) {
+            deskTarget = p < 0.78 ? destOut : startOut;
+          } else {
+            deskTarget = destOut;
+          }
+        }
+      }
     }
 
-    const pw = flip.W * flip.scale;
-    const ph = flip.H * flip.scale;
-    const w = pw * 0.86;
-    const h = ph * 0.86;
-    const gap = 18;
-    const small = narrow.matches || flip.single || (innerWidth - 2 * pw - w - gap) < 24;
+    if (!deskInit || prevSmall !== small) {
+      desk = sheetState(flip, flip.k).out;
+      deskInit = true;
+      prevSmall = small;
+    }
 
-    readerEl.style.transform = small ? '' : `translateX(${(flip.single ? 0 : clamp01(out)) * (w + gap) / 2}px)`;
+    const motion = motionAllowed();
+    if (!motion) {
+      desk = deskTarget;
+    } else if (!small) {
+      desk += (deskTarget - desk) * (1 - Math.exp(-dt / deskTau));
+      if (Math.abs(deskTarget - desk) < 0.0015) desk = deskTarget;
+    }
+
+    const deskC = clamp01(desk);
+    readerEl.style.transform = small ? '' : `translateX(${(flip.single ? 0 : smoothstep(deskC)) * (w + gap) / 2}px)`;
     room.classList.toggle('pv-cover-turn', coverTurn && !flip.single);
     room.style.setProperty('--g-w', `${w}px`);
     room.style.setProperty('--g-h', `${h}px`);
@@ -290,6 +336,7 @@ export function renderPatchlog(stage, data = null) {
     sheet.style.width = `${w}px`;
     sheet.style.height = `${h}px`;
 
+    const activeOut = small ? out : deskC;
     if (!small || out < 0.5) want = 0;
     const nextCorner = small && out > 0.5 && want === 0 && amt < 0.15;
     if (nextCorner !== cornerState) {
@@ -301,17 +348,17 @@ export function renderPatchlog(stage, data = null) {
     }
 
     const targetHover = cornerState ? hoverTarget : 0;
-    if (!motionAllowed()) {
+    if (!motion) {
       amt = want;
       cornerHover = targetHover;
     } else {
-      amt += (want - amt) * 0.18;
+      amt += (want - amt) * (1 - Math.exp(-dt / 85));
       if (Math.abs(want - amt) < 0.002) amt = want;
-      cornerHover += (targetHover - cornerHover) * 0.22;
+      cornerHover += (targetHover - cornerHover) * (1 - Math.exp(-dt / 68));
       if (Math.abs(targetHover - cornerHover) < 0.002) cornerHover = targetHover;
     }
 
-    const c = clamp01(out);
+    const c = clamp01(activeOut);
     const arc = Math.sin(Math.PI * c);
     let x = left + pw * 0.07;
     let y = bookRect.top + ph * 0.07;
@@ -320,6 +367,10 @@ export function renderPatchlog(stage, data = null) {
     let alpha = o;
     let pivotX = w * 0.2;
     let pivotY = h * 0.85;
+    let shX = 4 + 4 * arc;
+    let shY = 8 + 8 * arc;
+    let shB = 16 + 10 * arc;
+    let shA = 0.3;
 
     if (small) {
       const headerBottom = document.getElementById('site-header')?.getBoundingClientRect().bottom || 54;
@@ -362,23 +413,37 @@ export function renderPatchlog(stage, data = null) {
       y = mix(y, topSpace + (innerHeight - topSpace - 24 - h * big) / 2, amt);
       s = mix(1, big, amt);
       angle *= 1 - amt;
+      const shLift = cornerHover * 4;
+      shX += shLift * 0.5;
+      shY += shLift;
+      shB += shLift * 2;
+      shA += cornerHover * 0.08;
     } else {
-      x = mix(x, left - w - gap, out);
-      y -= arc * 24;
-      angle = mix(-2.5, 1.5, c) - 4 * arc;
+      // Mirror the top-left corner glide: spring-driven sweep with an airy upward-left arc,
+      // single clockwise bank, trailing-corner pivot shift, subtle height scale, and floating shadow.
+      const lift = Math.min(46, ph * 0.095);
+      x = mix(x, left - w - gap, c);
+      y -= arc * lift;
+      s = 1 + arc * 0.04;
+      angle = mix(-2.5, 1.5, c) + 7 * arc;
+      pivotX = mix(w * 0.2, w * 0.82, c);
+      pivotY = mix(h * 0.85, h * 0.68, c);
+      shX = 4 + 10 * arc;
+      shY = 8 + 18 * arc;
+      shB = 16 + 22 * arc;
+      shA = 0.3 - 0.06 * arc;
     }
 
     const flying = small
       ? (Boolean(turn) && out > 0.02 && out < 0.98) || (amt > 0.02 && amt < 0.98)
-      : !coverTurn && Boolean(turn) && out < 0.98;
+      : !coverTurn && deskC > 0.02 && deskC < 0.98;
     sheet.classList.toggle('is-flying', flying);
     sheet.classList.toggle('is-modal', small && (want > 0 || amt > 0.02));
     sheet.style.transform = `translate(${x}px,${y}px) scale(${s}) translate(${pivotX}px,${pivotY}px) rotate(${angle}deg) translate(${-pivotX}px,${-pivotY}px)`;
     sheet.style.opacity = String(alpha);
     sheet.style.display = alpha > 0.01 ? 'flex' : 'none';
-    const shLift = cornerHover * 4;
-    sheet.style.boxShadow = `${4 + 4 * arc + shLift * 0.5}px ${8 + 8 * arc + shLift}px ${16 + 10 * arc + shLift * 2}px rgba(0,0,0,${(0.3 + cornerHover * 0.08).toFixed(2)})`;
-    sheet.style.pointerEvents = alpha > 0.9 && !turn ? 'auto' : 'none';
+    sheet.style.boxShadow = `${shX}px ${shY}px ${shB}px rgba(0,0,0,${shA.toFixed(2)})`;
+    sheet.style.pointerEvents = alpha > 0.9 && !turn && !flying ? 'auto' : 'none';
     scrim.style.opacity = String(amt * 0.45);
     scrim.style.pointerEvents = want ? 'auto' : 'none';
   }
@@ -556,6 +621,8 @@ export function renderPatchlog(stage, data = null) {
     view.status = 'ready';
     room.dataset.status = 'ready';
     syncCurrent();
+    deskInit = false;
+    lastFrame = 0;
     cancelAnimationFrame(frameRaf);
     tickSheet();
 
