@@ -11,7 +11,7 @@ import {
   openingLine, splitParagraphs, stamp, trunkMonths, weekdayName,
 } from '../patchlog/diary-data.js';
 import { GROVE, groveMarkup } from '../patchlog/grove.js';
-import { PageFlip } from '../patchlog/page-flip.js?v=patchlog-20261228m';
+import { PageFlip } from '../patchlog/page-flip.js?v=patchlog-20261228p';
 
 const BOOKMARK_KEY = 'patchlog.page';
 const COVER = 'cover';
@@ -55,6 +55,7 @@ export function renderPatchlog(stage, data = null) {
   let destroyed = false;
   let loader = null;
   let frameRaf = 0;
+  let ghostTimer = 0;
   let want = 0;
   let amt = 0;
   let desk = 0;
@@ -64,6 +65,25 @@ export function renderPatchlog(stage, data = null) {
   let hoverTarget = 0;
   let cornerHover = 0;
   let cornerState = false;
+  let layoutDirty = true;
+  let cachedReaderShift = 0;
+  let cachedBaseLeft = 0;
+  let cachedBookTop = 0;
+  let cachedHeaderBottom = 54;
+  let cachedScale = 0;
+  let cachedSingle = null;
+  let cachedW = 0;
+  let cachedH = 0;
+  const lastStyle = {
+    readerTf: null,
+    sheetTf: null,
+    sheetOp: null,
+    sheetDisp: null,
+    sheetPe: null,
+    liftOp: null,
+    scrimOp: null,
+    scrimPe: null,
+  };
   const cleanups = [];
   const requested = typeof data?.entry === 'string' ? data.entry : null;
   const narrow = matchMedia('(max-width: 959px), (orientation: portrait)');
@@ -79,6 +99,7 @@ export function renderPatchlog(stage, data = null) {
         </section>
       </div>
       <aside class="pl-index pv-sheet" aria-label="${escapeHtml(contentsLabel())}">
+        <div class="pv-sheet-lift" aria-hidden="true"></div>
         <header class="pl-titlecard"></header>
         <section class="pl-grove-card" aria-label="${escapeHtml(contentsLabel())}">
           <div class="pl-grove-head">
@@ -97,6 +118,7 @@ export function renderPatchlog(stage, data = null) {
   const room = stage.querySelector('.pl-room');
   const defsHost = room.querySelector('.pv-defs');
   const sheet = room.querySelector('.pv-sheet');
+  const liftEl = sheet.querySelector('.pv-sheet-lift');
   const titlecard = sheet.querySelector('.pl-titlecard');
   const groveCard = sheet.querySelector('.pl-grove-card');
   const yearsEl = sheet.querySelector('.pl-years');
@@ -153,14 +175,23 @@ export function renderPatchlog(stage, data = null) {
     clone.removeAttribute('tabindex');
     clone.removeAttribute('aria-expanded');
     clone.setAttribute('aria-hidden', 'true');
-    clone.querySelectorAll('defs, button, .pl-tip').forEach(node => node.remove());
+    clone.querySelectorAll('defs, button, .pl-tip, .pv-sheet-lift').forEach(node => node.remove());
     clone.querySelectorAll('[id]').forEach(node => node.removeAttribute('id'));
     clone.querySelectorAll('[inert]').forEach(node => node.removeAttribute('inert'));
     return clone.outerHTML;
   }
 
-  function syncGhost() {
-    if (view.pageFlip) view.pageFlip.setEndpaper(ghostMarkup());
+  function syncGhost(immediate = false) {
+    if (!view.pageFlip) return;
+    clearTimeout(ghostTimer);
+    if (immediate) {
+      view.pageFlip.setEndpaper(ghostMarkup());
+      return;
+    }
+    ghostTimer = setTimeout(() => {
+      ghostTimer = 0;
+      if (!destroyed && view.pageFlip) view.pageFlip.setEndpaper(ghostMarkup());
+    }, 120);
   }
 
   function renderGrove() {
@@ -248,6 +279,23 @@ export function renderPatchlog(stage, data = null) {
     view.pageFlip.goToDate(target);
   }
 
+  const markLayoutDirty = () => { layoutDirty = true; };
+  const layoutRo = new ResizeObserver(markLayoutDirty);
+  layoutRo.observe(room);
+  layoutRo.observe(readerEl);
+  window.addEventListener('resize', markLayoutDirty, { passive: true });
+  cleanups.push(() => {
+    layoutRo.disconnect();
+    window.removeEventListener('resize', markLayoutDirty);
+  });
+
+  function setStyle(el, prop, key, val) {
+    if (lastStyle[key] !== val) {
+      lastStyle[key] = val;
+      el.style[prop] = val;
+    }
+  }
+
   /* ---------- Loose-leaf sheet animation loop ---------- */
   function sheetState(flip, k) {
     return { o: k ? 1 : 0, out: flip.single ? (k ? 1 : 0) : (k > 2 ? 1 : 0) };
@@ -268,6 +316,28 @@ export function renderPatchlog(stage, data = null) {
     const h = ph * 0.86;
     const gap = 18;
     const small = narrow.matches || flip.single || (innerWidth - 2 * pw - w - gap) < 24;
+
+    if (layoutDirty || flip.scale !== cachedScale || flip.single !== cachedSingle) {
+      const rr = readerEl.getBoundingClientRect();
+      const bookW = (flip.spine + flip.W) * flip.scale;
+      const bookH = flip.H * flip.scale;
+      cachedBaseLeft = (rr.left + rr.width / 2 - cachedReaderShift) - bookW / 2;
+      cachedBookTop = (rr.top + rr.height / 2) - bookH / 2;
+      cachedHeaderBottom = document.getElementById('site-header')?.getBoundingClientRect().bottom || 54;
+      cachedScale = flip.scale;
+      cachedSingle = flip.single;
+      layoutDirty = false;
+    }
+
+    if (w !== cachedW || h !== cachedH) {
+      cachedW = w;
+      cachedH = h;
+      room.style.setProperty('--g-w', `${w}px`);
+      room.style.setProperty('--g-h', `${h}px`);
+      room.style.setProperty('--g-k', String(1 / flip.scale));
+      sheet.style.width = `${w}px`;
+      sheet.style.height = `${h}px`;
+    }
 
     let { o, out } = sheetState(flip, flip.k);
     const turn = flip.turn;
@@ -325,16 +395,14 @@ export function renderPatchlog(stage, data = null) {
     }
 
     const deskC = clamp01(desk);
-    readerEl.style.transform = small ? '' : `translateX(${(flip.single ? 0 : smoothstep(deskC)) * (w + gap) / 2}px)`;
+    const readerShift = small || flip.single ? 0 : smoothstep(deskC) * (w + gap) / 2;
+    cachedReaderShift = readerShift;
+    setStyle(readerEl, 'transform', 'readerTf', readerShift ? `translateX(${readerShift}px)` : '');
     room.classList.toggle('pv-cover-turn', coverTurn && !flip.single);
-    room.style.setProperty('--g-w', `${w}px`);
-    room.style.setProperty('--g-h', `${h}px`);
-    room.style.setProperty('--g-k', String(1 / flip.scale));
 
-    const bookRect = flip.book.getBoundingClientRect();
-    const left = bookRect.left - flip.shift * flip.scale;
-    sheet.style.width = `${w}px`;
-    sheet.style.height = `${h}px`;
+    const left = cachedBaseLeft + readerShift;
+    const bookLeft = left + flip.shift * flip.scale;
+    const bookTop = cachedBookTop;
 
     const activeOut = small ? out : deskC;
     if (!small || out < 0.5) want = 0;
@@ -361,34 +429,31 @@ export function renderPatchlog(stage, data = null) {
     const c = clamp01(activeOut);
     const arc = Math.sin(Math.PI * c);
     let x = left + pw * 0.07;
-    let y = bookRect.top + ph * 0.07;
+    let y = bookTop + ph * 0.07;
     let s = 1;
     let angle = 0;
     let alpha = o;
     let pivotX = w * 0.2;
     let pivotY = h * 0.85;
-    let shX = 4 + 4 * arc;
-    let shY = 8 + 8 * arc;
-    let shB = 16 + 10 * arc;
-    let shA = 0.3;
+    let liftOpacity = 0;
 
     if (small) {
-      const headerBottom = document.getElementById('site-header')?.getBoundingClientRect().bottom || 54;
-      const textLeft = bookRect.left + (flip.single ? 57 : 45) * flip.scale;
-      const textTop = bookRect.top + 53 * flip.scale;
+      const headerBottom = cachedHeaderBottom;
+      const textLeft = bookLeft + (flip.single ? 57 : 45) * flip.scale;
+      const textTop = bookTop + 53 * flip.scale;
       const cornerAngle = 18 - cornerHover * 2;
       const tanA = Math.tan(cornerAngle * Math.PI / 180);
 
       // Keep the sheet at full size (s = 1) and tuck it into the top-left corner so only its bottom-right corner peeks out.
-      const clearAboveBook = bookRect.top >= headerBottom + 86;
+      const clearAboveBook = bookTop >= headerBottom + 86;
       let vx;
       let vy;
       if (clearAboveBook) {
         vx = Math.min(92, Math.max(74, innerWidth * 0.2));
-        vy = Math.min(bookRect.top - 22, headerBottom + 66);
-      } else if (bookRect.left >= 88) {
+        vy = Math.min(bookTop - 22, headerBottom + 66);
+      } else if (bookLeft >= 88) {
         vy = headerBottom + 60;
-        vx = Math.min(86, Math.max(54, bookRect.left - 14 - Math.max(0, vy - bookRect.top) * tanA));
+        vx = Math.min(86, Math.max(54, bookLeft - 14 - Math.max(0, vy - bookTop) * tanA));
       } else {
         vx = Math.max(50, Math.min(68, textLeft - 10));
         vy = Math.max(headerBottom + 46, Math.min(textTop - 14, headerBottom + 58));
@@ -413,11 +478,7 @@ export function renderPatchlog(stage, data = null) {
       y = mix(y, topSpace + (innerHeight - topSpace - 24 - h * big) / 2, amt);
       s = mix(1, big, amt);
       angle *= 1 - amt;
-      const shLift = cornerHover * 4;
-      shX += shLift * 0.5;
-      shY += shLift;
-      shB += shLift * 2;
-      shA += cornerHover * 0.08;
+      liftOpacity = Math.max(arc * 0.7, cornerHover * 0.55);
     } else {
       // Mirror the top-left corner glide: spring-driven sweep with an airy upward-left arc,
       // single clockwise bank, trailing-corner pivot shift, subtle height scale, and floating shadow.
@@ -428,24 +489,25 @@ export function renderPatchlog(stage, data = null) {
       angle = mix(-2.5, 1.5, c) + 7 * arc;
       pivotX = mix(w * 0.2, w * 0.82, c);
       pivotY = mix(h * 0.85, h * 0.68, c);
-      shX = 4 + 10 * arc;
-      shY = 8 + 18 * arc;
-      shB = 16 + 22 * arc;
-      shA = 0.3 - 0.06 * arc;
+      liftOpacity = arc;
     }
 
+    // Keep the sheet above .pf.is-turning (z:35) whenever it rests on the endpaper or is mid-flight,
+    // so peeking/dragging page 1 never buries the sheet behind the book.
     const flying = small
-      ? (Boolean(turn) && out > 0.02 && out < 0.98) || (amt > 0.02 && amt < 0.98)
-      : !coverTurn && deskC > 0.02 && deskC < 0.98;
+      ? (!coverTurn && Boolean(turn) && out < 0.98)
+        || (coverTurn && flip.single && out > 0.02 && out < 0.98)
+        || (amt > 0.02 && amt < 0.98)
+      : !coverTurn && deskC < 0.98 && (Boolean(turn) || deskC > 0.02);
     sheet.classList.toggle('is-flying', flying);
     sheet.classList.toggle('is-modal', small && (want > 0 || amt > 0.02));
-    sheet.style.transform = `translate(${x}px,${y}px) scale(${s}) translate(${pivotX}px,${pivotY}px) rotate(${angle}deg) translate(${-pivotX}px,${-pivotY}px)`;
-    sheet.style.opacity = String(alpha);
-    sheet.style.display = alpha > 0.01 ? 'flex' : 'none';
-    sheet.style.boxShadow = `${shX}px ${shY}px ${shB}px rgba(0,0,0,${shA.toFixed(2)})`;
-    sheet.style.pointerEvents = alpha > 0.9 && !turn && !flying ? 'auto' : 'none';
-    scrim.style.opacity = String(amt * 0.45);
-    scrim.style.pointerEvents = want ? 'auto' : 'none';
+    setStyle(sheet, 'transform', 'sheetTf', `translate(${x}px,${y}px) scale(${s}) translate(${pivotX}px,${pivotY}px) rotate(${angle}deg) translate(${-pivotX}px,${-pivotY}px)`);
+    setStyle(sheet, 'opacity', 'sheetOp', String(alpha));
+    setStyle(sheet, 'display', 'sheetDisp', alpha > 0.01 ? 'flex' : 'none');
+    setStyle(liftEl, 'opacity', 'liftOp', liftOpacity.toFixed(3));
+    setStyle(sheet, 'pointerEvents', 'sheetPe', alpha > 0.9 && !turn && (small || deskC <= 0.02 || deskC >= 0.98) ? 'auto' : 'none');
+    setStyle(scrim, 'opacity', 'scrimOp', String(amt * 0.45));
+    setStyle(scrim, 'pointerEvents', 'scrimPe', want ? 'auto' : 'none');
   }
 
   /* ---------- Tooltip ---------- */
@@ -622,6 +684,12 @@ export function renderPatchlog(stage, data = null) {
     room.dataset.status = 'ready';
     syncCurrent();
     deskInit = false;
+    layoutDirty = true;
+    cachedW = 0;
+    cachedH = 0;
+    cachedReaderShift = 0;
+    readerEl.style.transform = '';
+    Object.keys(lastStyle).forEach(key => { lastStyle[key] = null; });
     lastFrame = 0;
     cancelAnimationFrame(frameRaf);
     tickSheet();
@@ -669,12 +737,13 @@ export function renderPatchlog(stage, data = null) {
         if ([...view.texts.values()].some(text => typeof text !== 'string')) {
           view.pageFlip.setChapters(buildChapters());
         }
-        syncGhost();
+        syncGhost(true);
       }
     },
     destroy() {
       destroyed = true;
       cancelAnimationFrame(frameRaf);
+      clearTimeout(ghostTimer);
       loader?.abort();
       view.pageFlip?.destroy();
       view.pageFlip = null;

@@ -242,6 +242,17 @@ html[data-section="patchlog"]:not(.site-horror) .site-footer .footer-links a:hov
   background:var(--pv-grain), var(--pv-grain), linear-gradient(160deg, #dcc8a2, #cab187);
   color:var(--pl-text-1);
   box-shadow:4px 8px 16px rgba(0,0,0,.3);
+  will-change:transform;
+  contain:layout style;
+}
+.pv-sheet-lift {
+  position:absolute;
+  inset:0;
+  z-index:-1;
+  pointer-events:none;
+  box-shadow:12px 24px 36px rgba(0,0,0,.26);
+  opacity:0;
+  will-change:opacity;
 }
 .pv-sheet.pl-index::after {
   content:"";
@@ -275,6 +286,7 @@ html[data-theme="night"] .pv-sheet.pl-index { filter:brightness(.84); }
   z-index:auto;
   display:none;
   pointer-events:none;
+  will-change:auto;
   transform-origin:0 0;
   transform:
     scale(var(--g-k))
@@ -581,6 +593,9 @@ html[lang="en"] .pl-title { letter-spacing:-.01em; }
   display:none;
 }
 .pf-wrap { filter:drop-shadow(0 0 10px rgba(0,0,0,.25)); }
+.pv-cover-turn .pf-wrap { filter:none; }
+.pf.is-turning .pf-page,
+.pf.is-turning .pf-wrap { will-change:transform; }
 
 /* Hardcover & front endpaper */
 .pf-cover-slot {
