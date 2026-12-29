@@ -47,7 +47,6 @@ html[data-section="patchlog"] {
   --pf-crease-5:#080807;
   --pf-border:#2f2d29;
   --pf-ink:#c7beb0;
-  --pf-heading:#c9a674;
   --pf-shadow:rgba(0,0,0,.68);
   --pf-endpaper:#111e24;
   --pf-curl-under:linear-gradient(to right,rgba(0,0,0,.64),transparent);
@@ -114,7 +113,6 @@ html[data-section="patchlog"][data-theme="day"] {
   --pf-crease-5:#c4c3b9;
   --pf-border:#d3d1c7;
   --pf-ink:#3a3a36;
-  --pf-heading:inherit;
   --pf-shadow:rgba(10,30,28,.25);
   --pf-endpaper:#3c4a41;
   --pf-curl-under:linear-gradient(to right,rgba(0,0,0,.34),transparent);
@@ -595,7 +593,7 @@ html[data-section="patchlog"][data-theme="day"] .pf-page {
   font:400 17px/31.09375px var(--pf-font);
   letter-spacing:.06em;
   text-align:left;
-  color:var(--pf-heading, inherit);
+  color:inherit;
 }
 
 .pf-page::before {
@@ -750,7 +748,6 @@ html.site-horror[data-section="patchlog"] {
   --pf-crease-5:#070405;
   --pf-border:#351f25;
   --pf-ink:#c9b7b4;
-  --pf-heading:#c46e74;
   --pf-shadow:rgba(0,0,0,.74);
   --pf-endpaper:#1c0b12;
   --pf-curl-under:linear-gradient(to right,rgba(0,0,0,.68),transparent);
