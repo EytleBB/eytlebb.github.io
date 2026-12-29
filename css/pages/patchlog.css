@@ -232,7 +232,7 @@ html[data-section="patchlog"]:not(.site-horror) .site-footer .footer-links a:hov
   --pl-text-2:#4e3a1d;
   --pl-text-3:#634d2b;
   --pl-foil:#4f340c;
-  --pl-halo:#8c2f20;
+  --pl-halo:#b52a1e;
   --pl-foil-soft:rgba(80,55,25,.42);
   --pl-foil-faint:rgba(80,55,25,.18);
   --pl-foil-fill:rgba(80,55,25,.14);
@@ -375,15 +375,26 @@ html[lang="en"] .pl-title { letter-spacing:-.01em; }
 .pl-patch-crack { fill:none; stroke:var(--pl-patch-warm); stroke-linecap:round; opacity:.68; }
 .pl-patch-speck { fill:var(--pl-patch); opacity:.86; }
 .pl-patch.is-hover .pl-patch-body { fill:var(--pl-patch-hover); }
-.pl-halo { opacity:0; transition:opacity var(--t-base) var(--ease-out); pointer-events:none; }
-.pl-halo ellipse { fill:none; stroke:var(--pl-halo); stroke-width:1.45; }
-.pl-halo path { fill:var(--pl-halo); }
-.pl-halo.is-hover { opacity:.82; }
-.pl-halo.is-hover ellipse { stroke-dasharray:2.4 1.6; }
-.pl-halo.is-hover path { opacity:0; }
-.pl-halo.is-current { opacity:1; }
-.pl-halo.is-current ellipse { stroke-dasharray:none; filter:drop-shadow(0 0 2px rgba(140,47,32,.45)); }
-.pl-halo.is-current path { opacity:1; }
+/* Red-pencil loop: drawn once in a single gesture, then a light retrace, with paper tooth grain. */
+.pl-halo { opacity:0; transition:opacity var(--t-base) var(--ease-out); pointer-events:none; filter:url(#plg-pencil); }
+.pl-halo path {
+  fill:none; stroke:var(--pl-halo); stroke-linecap:round; stroke-linejoin:round;
+  stroke-dasharray:1 2; stroke-dashoffset:1;
+}
+.pl-halo-stroke { stroke-width:1.35; }
+.pl-halo-retrace { stroke-width:.7; opacity:.5; }
+.pl-halo.is-hover { opacity:.42; }
+.pl-halo.is-hover .pl-halo-stroke { animation:pl-pencil-sketch .42s cubic-bezier(.5,.1,.3,1) forwards; }
+.pl-halo.is-current { opacity:.92; }
+.pl-halo.is-current .pl-halo-stroke { animation:pl-pencil-draw .72s cubic-bezier(.55,.08,.32,1) forwards; }
+.pl-halo.is-current .pl-halo-retrace { animation:pl-pencil-retrace .5s .58s cubic-bezier(.5,.1,.3,1) forwards; }
+@keyframes pl-pencil-sketch { to { stroke-dashoffset:0; } }
+@keyframes pl-pencil-draw { to { stroke-dashoffset:0; } }
+@keyframes pl-pencil-retrace { to { stroke-dashoffset:0; } }
+@media (prefers-reduced-motion:reduce) {
+  .pl-halo.is-hover .pl-halo-stroke,
+  .pl-halo.is-current path { animation:none; stroke-dashoffset:0; }
+}
 .pl-month {
   font:400 10.5px/1 var(--pl-serif);
   fill:var(--pl-text-3); text-anchor:middle; letter-spacing:.03em; transition:fill var(--t-fast);
