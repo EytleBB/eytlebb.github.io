@@ -606,7 +606,7 @@ export class PageFlip {
     const hinge = W * 0.055;
     // After 90°, retract the hinge back to the spine so the opened endpaper aligns cleanly.
     const a = hinge * (1 - Math.max(0, (deg - 90) / 90));
-    const maxDepth = W * 0.011;
+    const maxDepth = W * 0.008;
     const depthScale = Math.min(1, (180 - deg) / 25);
     const depth = maxDepth * depthScale;
     const turn = (x, y = H / 2) =>
@@ -667,14 +667,16 @@ export class PageFlip {
       Object.assign(this.edge.style, {
         display: 'block',
         left: this.front.style.left || `${this.front.offsetLeft}px`,
-        top: '3px',
+        top: '0px',
         width: `${maxDepth}px`,
-        height: `${H - 6}px`,
+        height: `${H}px`,
       });
     }
-    this.edge.style.transform = `${turn(open ? a : hinge, H / 2 - 3)} translateX(${W - (open ? a : hinge)}px) rotateY(90deg) scaleX(${depthScale})`;
+    const pivot = open ? a : hinge;
+    const edgeAlpha = clamp(deg / 6, 0, 1) * clamp((180 - deg) / 10, 0, 1);
+    this.edge.style.transform = `${turn(pivot, H / 2)} translateX(${W - pivot - 0.5}px) rotateY(90deg) scaleX(${depthScale})`;
     this.edge.style.filter = `brightness(${1 - dimAmt})`;
-    this.edge.style.opacity = '';
+    this.edge.style.opacity = String(edgeAlpha);
   }
 
   dimPage(el, amount) {
