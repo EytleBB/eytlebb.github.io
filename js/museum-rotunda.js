@@ -25,7 +25,7 @@ function workshop(distant = false) {
     bins.get(material).push(geometry);
   }
 
-  function skin(material, across, along, sample) {
+  function skin(material, across, along, sample, { weldU = false, flatOuterV = false, zeroEdgeNZ = false } = {}) {
     if (distant) {
       across = Math.max(1, Math.ceil(across / 3));
       along = Math.max(1, Math.ceil(along / 3));
@@ -38,6 +38,36 @@ function workshop(distant = false) {
       }
     }
     geometry.computeVertexNormals();
+    const normals = geometry.attributes.normal;
+    const cols = across + 1;
+    if (weldU) {
+      for (let j = 0; j <= along; j++) {
+        const a = j * cols, b = j * cols + across;
+        let nx = normals.getX(a) + normals.getX(b);
+        let ny = normals.getY(a) + normals.getY(b);
+        let nz = normals.getZ(a) + normals.getZ(b);
+        const len = Math.hypot(nx, ny, nz) || 1;
+        nx /= len; ny /= len; nz /= len;
+        normals.setXYZ(a, nx, ny, nz);
+        normals.setXYZ(b, nx, ny, nz);
+      }
+    }
+    if (flatOuterV) {
+      for (let i = 0; i <= across; i++) {
+        const idx = along * cols + i;
+        normals.setXYZ(idx, 0, Math.sign(normals.getY(idx)) || 1, 0);
+      }
+    }
+    if (zeroEdgeNZ) {
+      for (let j = 0; j <= along; j++) {
+        for (const i of [0, across]) {
+          const idx = j * cols + i;
+          const nx = normals.getX(idx), ny = normals.getY(idx);
+          const len = Math.hypot(nx, ny) || 1;
+          normals.setXYZ(idx, nx / len, ny / len, 0);
+        }
+      }
+    }
     add(material, geometry);
     return geometry;
   }
@@ -119,7 +149,7 @@ export function buildRotunda({ materials: m, halfWidth, ceilingY, chunkLength },
   skin(m.vault, 144, 30, (u, v) => {
     const x = Math.cos(turn * u) * v, z = Math.sin(turn * u) * v;
     return [x * DOME_X, canopyHeight(x, z, ceilingY), z * DOME_Z - half];
-  });
+  }, { weldU: true });
 
   function rim(u, offset, down) {
     const x = Math.cos(turn * u), z = Math.sin(turn * u);
@@ -127,7 +157,7 @@ export function buildRotunda({ materials: m, halfWidth, ceilingY, chunkLength },
   }
   function band(material, inner, outer, top, bottom) {
     skin(material, 160, 1, (u, v) => rim(u, THREE.MathUtils.lerp(inner, outer, v),
-      THREE.MathUtils.lerp(top, bottom, v)));
+      THREE.MathUtils.lerp(top, bottom, v)), { weldU: true });
   }
   band(m.gold, 0, 0, -0.02, 0.14);
   band(m.lamp, 0, -0.025, 0.14, 0.168);
@@ -155,7 +185,7 @@ export function buildRotunda({ materials: m, halfWidth, ceilingY, chunkLength },
     const outer = Math.cbrt(Math.hypot(dx ** 3, dz ** 3));
     const t = Math.min(1, (scale - 1) / (scale * (1 - outer)));
     return [x * scale, THREE.MathUtils.lerp(y, eaveY, Math.sin(t * Math.PI / 2)), (z + half) * scale - half];
-  });
+  }, { weldU: true, flatOuterV: true });
 
   for (const side of [-1, 1]) {
     // The backing and fins share the same lean. A narrow recessed fascia
@@ -163,7 +193,7 @@ export function buildRotunda({ materials: m, halfWidth, ceilingY, chunkLength },
     skin(m.screen, 112, 1, (u, v) => {
       const z = -chunkLength * u, y = v * SCREEN_HEIGHT;
       return [side * screenRadius(z, half, y), y, z];
-    });
+    }, { zeroEdgeNZ: true });
     const headX = side * ROOM_RADIUS;
     const fasciaDepth = 0.13;
     add(m.shadow, new THREE.BoxGeometry(fasciaDepth, eaveY - SCREEN_HEIGHT, chunkLength)

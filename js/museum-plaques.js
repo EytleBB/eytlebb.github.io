@@ -9,6 +9,47 @@ export function createMuseumPlaques({ lang, halfWidth = 3 }) {
   const plaqueGeometry = new THREE.PlaneGeometry(PLAQUE_WIDTH, PLAQUE_HEIGHT);
   const standGeometry = STAND_PARTS.map(part => new THREE.BoxGeometry(...part.size));
   const titleGeometry = new THREE.BoxGeometry(0.74, 0.13, 0.028);
+  const titleShadowGeometry = new THREE.PlaneGeometry(0.74 + 0.22, 0.13 + 0.22);
+  const titleShadowMaterial = new THREE.ShaderMaterial({
+    vertexShader: `
+      varying vec2 vOffset;
+      void main() {
+        vOffset = position.xy;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }`,
+    fragmentShader: `
+      varying vec2 vOffset;
+      void main() {
+        vec2 halfSize = vec2(0.37, 0.065);
+        float contact = length(max(abs(vOffset) - halfSize, 0.0));
+        float drop = length(max(abs(vOffset + vec2(0.0, 0.040)) - halfSize, 0.0));
+        float shade = 0.42 * exp(-58.0 * contact) + 0.34 * (1.0 - smoothstep(0.0, 0.068, drop));
+        float fade = 1.0 - smoothstep(24.0, 56.0, gl_FragCoord.z / gl_FragCoord.w);
+        gl_FragColor = vec4(0.0, 0.0, 0.0, min(0.72, shade) * fade);
+      }`,
+    transparent: true, depthWrite: false,
+  });
+  const standShadowGeometry = new THREE.PlaneGeometry(0.74, 0.52);
+  standShadowGeometry.rotateX(-Math.PI / 2);
+  const standShadowMaterial = new THREE.ShaderMaterial({
+    vertexShader: `
+      varying vec2 vPos;
+      void main() {
+        vPos = uv * 2.0 - 1.0;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }`,
+    fragmentShader: `
+      varying vec2 vPos;
+      void main() {
+        // Rectangular base footprint (0.32 x 0.16) centered inside the 0.74 x 0.52 pad.
+        vec2 q = abs(vPos * vec2(0.37, 0.26)) - vec2(0.16, 0.08);
+        float d = length(max(q, 0.0));
+        float contact = 0.56 * exp(-36.0 * d) + 0.28 * (1.0 - smoothstep(0.0, 0.18, d));
+        float fade = 1.0 - smoothstep(18.0, 48.0, gl_FragCoord.z / gl_FragCoord.w);
+        gl_FragColor = vec4(0.0, 0.0, 0.0, contact * fade);
+      }`,
+    transparent: true, depthWrite: false,
+  });
   // Keep the title on the front; side/back faces sample the bronze canvas margin.
   const titleUV = titleGeometry.attributes.uv;
   for (let i = 0; i < titleUV.count; i++) if (i < 16 || i >= 20) titleUV.setXY(i, 0, 0);
@@ -27,17 +68,54 @@ export function createMuseumPlaques({ lang, halfWidth = 3 }) {
     return chars.join('') + '…';
   }
 
-  function surface(width, height) {
+  function surface(width, height, metallic = false) {
     const canvas = document.createElement('canvas');
     canvas.width = width; canvas.height = height;
     const texture = new THREE.CanvasTexture(canvas);
     texture.colorSpace = THREE.SRGBColorSpace;
     texture.anisotropy = 4;
     const material = new THREE.MeshStandardMaterial({
-      map: texture, roughness: 0.84, metalness: 0.08,
-      emissive: 0xffffff, emissiveMap: texture, emissiveIntensity: 0.24,
-      polygonOffset: true, polygonOffsetFactor: -1,
+      map: texture,
+      roughness: metallic ? 0.34 : 0.86,
+      metalness: metallic ? 0.48 : 0.04,
+      emissive: 0xffffff,
+      emissiveMap: texture,
+      emissiveIntensity: metallic ? 0.21 : 0.22,
+      polygonOffset: !metallic,
+      polygonOffsetFactor: -1,
     });
+    material.onBeforeCompile = shader => {
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', `#include <common>
+          float pHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+          float pNoise(vec2 p) {
+            vec2 i = floor(p), f = smoothstep(0.0, 1.0, fract(p));
+            return mix(mix(pHash(i), pHash(i + vec2(1, 0)), f.x),
+              mix(pHash(i + vec2(0, 1)), pHash(i + vec2(1, 1)), f.x), f.y);
+          }`)
+        .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+          #ifdef USE_MAP
+            float pGrain = pNoise(vMapUv * ${metallic ? 'vec2(18.0, 210.0)' : 'vec2(140.0, 140.0)'});
+            roughnessFactor = clamp(roughnessFactor + ${(metallic ? 0.18 : 0.10).toFixed(2)} * (pGrain - 0.5), 0.18, 0.96);
+          #endif`)
+        .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
+          #ifdef USE_MAP
+            ${metallic ? 'metalnessFactor = clamp(metalnessFactor * (0.86 + 0.24 * pGrain), 0.0, 1.0);' : ''}
+          #endif`)
+        .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+          #ifdef USE_MAP
+            vec3 pdp1 = dFdx(-vViewPosition), pdp2 = dFdy(-vViewPosition);
+            vec2 pduv1 = dFdx(vMapUv), pduv2 = dFdy(vMapUv);
+            vec3 ps = cross(pdp2, normal), pt = cross(normal, pdp1);
+            vec3 pT = ps * pduv1.x + pt * pduv2.x;
+            vec3 pB = ps * pduv1.y + pt * pduv2.y;
+            float pInv = inversesqrt(max(1e-18, max(dot(pT, pT), dot(pB, pB))));
+            float pFade = 1.0 - smoothstep(0.002, 0.012, length(fwidth(vMapUv)));
+            vec2 pBump = vec2(0.0, ${(metallic ? 0.14 : 0.07).toFixed(2)} * (pGrain - 0.5) * pFade);
+            normal = normalize(normal + (pT * pBump.x + pB * pBump.y) * pInv);
+          #endif`);
+    };
+    material.customProgramCacheKey = () => metallic ? 'plaque-bronze' : 'plaque-card';
     return { canvas, texture, material };
   }
 
@@ -98,7 +176,7 @@ export function createMuseumPlaques({ lang, halfWidth = 3 }) {
   function acquire(id) {
     let record = records.get(id);
     if (!record) {
-      record = { id, refs: 0, plaque: surface(608, 384), title: surface(864, 138) };
+      record = { id, refs: 0, plaque: surface(608, 384, false), title: surface(864, 138, true) };
       records.set(id, record); draw(record);
     }
     record.refs++;
@@ -125,14 +203,22 @@ export function createMuseumPlaques({ lang, halfWidth = 3 }) {
     STAND_PARTS.forEach(({ centre, finish }, i) => {
       const mesh = new THREE.Mesh(standGeometry[i], materials[finish]);
       mesh.position.set(...centre);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
       stand.add(mesh);
     });
+    const standShadow = new THREE.Mesh(standShadowGeometry, standShadowMaterial);
+    standShadow.renderOrder = 7;
+    const titleShadow = new THREE.Mesh(titleShadowGeometry, titleShadowMaterial);
+    titleShadow.renderOrder = 7;
     const title = new THREE.Mesh(titleGeometry);
     // Three's default materials are immediately replaced on bind.
     plaque.material.dispose(); title.material.dispose();
     plaque.userData.kind = 'plaque'; plaque.userData.slot = slot;
-    slot.parent.add(plaque, title, stand);
+    slot.parent.add(plaque, title, stand, standShadow, titleShadow);
     slot.stand = stand;
+    slot.standShadow = standShadow;
+    slot.titleShadow = titleShadow;
     slot.plaque = plaque; slot.titlePlaque = title;
   }
   function layout(slot, width, frameBorder) {
@@ -141,8 +227,17 @@ export function createMuseumPlaques({ lang, halfWidth = 3 }) {
     slot.plaque.rotation.y = p.rotationY;
     slot.stand.position.set(p.x, 0, p.z);
     slot.stand.rotation.y = p.rotationY;
+    if (slot.standShadow) {
+      // Base foot sits at local z = -0.074 (offset along wall side +x by slot.side * 0.074).
+      slot.standShadow.position.set(p.x + slot.side * 0.074, 0.0085, p.z);
+      slot.standShadow.rotation.y = p.rotationY;
+    }
     slot.titlePlaque.position.set(slot.side * (halfWidth - 0.03), 0.61, slot.frame.position.z);
     slot.titlePlaque.rotation.y = p.rotationY;
+    if (slot.titleShadow) {
+      slot.titleShadow.position.set(slot.side * (halfWidth - 0.005), slot.titlePlaque.position.y, slot.frame.position.z);
+      slot.titleShadow.rotation.y = p.rotationY;
+    }
   }
   function update(summary) {
     if (!summary?.id) return;

@@ -1,12 +1,12 @@
 import * as THREE from 'three';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { createMuseumEnvironment } from './museum-environment.js?v=museum-lighting-20261229';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
-import { createMuseumArchitecture } from './museum-architecture.js?v=museum-warmup-20261216';
+import { createMuseumArchitecture } from './museum-architecture.js?v=museum-seams-20261229';
 import { createBasin, pictureAim, screenRadius, ROOM_RADIUS, WATER_EDGE } from './museum-basin.js?v=museum-warmup-20261216';
 import { createMuseumPlayer } from './museum-player.js?v=landings-20261216';
 import { createMuseumTouchControls, museumFocusDistance } from './museum-touch.js?v=museum-release-20260927';
@@ -15,11 +15,11 @@ import { createMuseumFrameScheduler, waitForGpu } from './museum-performance.js?
 import { createMuseumBloomOcclusion } from './museum-bloom-occlusion.js?v=museum-release-20260927';
 import { createMuseumFixtureBatch } from './museum-fixture-batch.js?v=museum-release-20260927';
 import { createMuseumAtmosphere } from './museum-atmosphere.js?v=splash-20261216';
-import { createMuseumPlaques } from './museum-plaques.js?v=landings-20261216';
+import { createMuseumPlaques } from './museum-plaques.js?v=museum-lighting-20261229';
 import { PLAQUE_FOCUS_DISTANCE } from './museum-plaque-layout.js?v=landings-20261216';
 import { createMuseumGuestbook } from './museum-guestbook.js?v=museum-release-20260927';
 import { createMuseumKnifeController } from './museum-knife.js?v=museum-warmup-20261216';
-import { loadSpeakerModel } from './museum-speaker.js?v=speaker-20261216';
+import { loadSpeakerModel } from './museum-speaker.js?v=museum-lighting-20261229';
 import { createMuseumSounds } from './museum-sounds.js?v=speaker-20261216';
 import { createMuseumDestruction } from './museum-destruction.js?v=speaker-20261216';
 import { createMuseumHorror } from './museum-horror.js?v=horror-intensity-20261003';
@@ -395,13 +395,11 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x111320);
 scene.fog = new THREE.Fog(0x111320, 18, 82);
 
-/* ---- IBL + ambient fill (champagne & indigo) ---- */
-const _pmrem = new THREE.PMREMGenerator(renderer);
-scene.environment = _pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-_pmrem.dispose();
-scene.environmentIntensity = 0.145;
-scene.add(new THREE.AmbientLight(0xb8c9ed, 0.055));
-scene.add(new THREE.HemisphereLight(0xcad5ff, 0x352e26, 0.24));
+/* ---- IBL + ambient fill (Nocturne champagne coves & indigo vault) ---- */
+scene.environment = createMuseumEnvironment(renderer);
+scene.environmentIntensity = 0.72;
+scene.add(new THREE.AmbientLight(0x9ab4ec, 0.032));
+scene.add(new THREE.HemisphereLight(0xb2c9ff, 0x3b2c1e, 0.22));
 
 const camera = new THREE.PerspectiveCamera(CAMERA_FOV, window.innerWidth / window.innerHeight, 0.1, 88);
 camera.position.set(0, EYE_Y, SPAWN_Z);
@@ -494,9 +492,9 @@ bloomComposer.setSize(window.innerWidth / 2, window.innerHeight / 2);
 bloomComposer.addPass(new RenderPass(scene, camera));
 const bloom = new UnrealBloomPass(
   new THREE.Vector2(window.innerWidth, window.innerHeight),
-  0.10,  // restrained optical bloom, isolated from artwork
-  0.45,  // radius
-  1.1    // threshold keeps architecture dark and artwork out of the halo
+  0.135, // silky optical halation isolated from artwork
+  0.52,  // radius
+  1.0    // threshold keeps architecture crisp and artwork out of the halo
 );
 bloomComposer.addPass(bloom);
 
@@ -514,6 +512,7 @@ const bloomMixPass = new ShaderPass({
   uniforms: {
     baseTexture: { value: null },
     bloomTexture: { value: null },
+    focusAmount: { value: 0 },
   },
   vertexShader: `
     varying vec2 vUv;
@@ -525,13 +524,59 @@ const bloomMixPass = new ShaderPass({
   fragmentShader: `
     uniform sampler2D baseTexture;
     uniform sampler2D bloomTexture;
+    uniform float focusAmount;
     varying vec2 vUv;
+    float hash12(vec2 p) {
+      vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+      p3 += dot(p3, p3.yzx + 33.33);
+      return fract((p3.x + p3.y) * p3.z);
+    }
     void main() {
-      vec4 base = texture2D(baseTexture, vUv);
-      vec3 bloom = texture2D(bloomTexture, vUv).rgb;
       vec2 p = vUv * 2.0 - 1.0;
-      float vignette = 1.0 - 0.12 * pow(dot(p, p) * 0.5, 1.4);
-      gl_FragColor = vec4((base.rgb + bloom) * vignette, base.a);
+      float r2 = dot(p, p);
+      float r = sqrt(r2);
+      vec2 texel = fwidth(vUv);
+
+      // Subtle optical edge chromatic dispersion — strictly zero in the center
+      // where paintings are viewed, lending a gentle prime-lens glass edge feel.
+      vec2 caOffset = p * (smoothstep(0.42, 1.18, r) * (0.00075 + 0.00045 * focusAmount));
+      vec4 base = texture2D(baseTexture, vUv);
+      vec3 sceneColor = vec3(
+        texture2D(baseTexture, clamp(vUv + caOffset, 0.001, 0.999)).r,
+        base.g,
+        texture2D(baseTexture, clamp(vUv - caOffset, 0.001, 0.999)).b
+      );
+
+      // Focus-pull peripheral bokeh softening when inspecting or zooming in.
+      float dofRing = smoothstep(0.56, 1.08, r) * focusAmount;
+      if (dofRing > 0.004) {
+        vec2 stepUv = texel * (1.2 + 2.4 * dofRing);
+        vec3 blurred = (
+          texture2D(baseTexture, clamp(vUv + vec2(stepUv.x, stepUv.y), 0.001, 0.999)).rgb +
+          texture2D(baseTexture, clamp(vUv + vec2(-stepUv.x, stepUv.y), 0.001, 0.999)).rgb +
+          texture2D(baseTexture, clamp(vUv + vec2(stepUv.x, -stepUv.y), 0.001, 0.999)).rgb +
+          texture2D(baseTexture, clamp(vUv + vec2(-stepUv.x, -stepUv.y), 0.001, 0.999)).rgb
+        ) * 0.25;
+        sceneColor = mix(sceneColor, blurred, dofRing * 0.58);
+      }
+
+      // Warm-tinted optical bloom halation from isolated emitters.
+      vec3 bloom = texture2D(bloomTexture, vUv).rgb * vec3(1.04, 0.99, 0.94);
+      vec3 color = sceneColor + bloom;
+
+      // Subtle Nocturne shadow/highlight split-tone while keeping midtone art true.
+      float luma = dot(color, vec3(0.2126, 0.7152, 0.0722));
+      vec3 grade = mix(vec3(0.95, 0.98, 1.045), vec3(1.02, 1.0, 0.975), smoothstep(0.015, 0.38, luma));
+      color *= grade;
+
+      // Optical lens vignette, softly deepening during artwork focus/zoom.
+      float vignette = 1.0 - (0.15 + 0.09 * focusAmount) * pow(r2 * 0.5, 1.38);
+      color *= vignette;
+
+      // Triangular-PDF dithering removes 8-bit banding across dark indigo fog.
+      float tri = hash12(gl_FragCoord.xy) + hash12(gl_FragCoord.xy + 19.37) - 1.0;
+      color = max(vec3(0.0), color + tri * (0.0018 + 0.0010 * (1.0 - smoothstep(0.0, 0.14, luma))));
+      gl_FragColor = vec4(color, base.a);
     }
   `,
 });
@@ -1257,6 +1302,7 @@ function fitArtwork(pic, frame, tex, imageIndex) {
     slot.shadow.scale.set(w + 2 * border + 0.32, h + 2 * border + 0.32, 1);
     plaques.layout(slot, w, border);
     slot.titlePlaque.position.y = ART_Y - h / 2 - border - 0.15;
+    if (slot.titleShadow) slot.titleShadow.position.y = slot.titlePlaque.position.y;
   }
 }
 
@@ -1316,9 +1362,9 @@ const frameShadow = new THREE.ShaderMaterial({
     varying vec2 halfSize;
     void main() {
       float contact = length(max(abs(offset) - halfSize, 0.0));
-      float shadowDistance = length(max(abs(offset + vec2(0.0, 0.068)) - halfSize, 0.0));
-      float shade = 0.44 * exp(-54.0 * contact) + 0.36 * (1.0 - smoothstep(0.0, 0.084, shadowDistance));
-      gl_FragColor = vec4(0.0, 0.0, 0.0, shade * (1.0 - smoothstep(16.0, 40.0, gl_FragCoord.z / gl_FragCoord.w)));
+      float shadowDistance = length(max(abs(offset + vec2(0.0, 0.074)) - halfSize, 0.0));
+      float shade = 0.48 * exp(-52.0 * contact) + 0.42 * (1.0 - smoothstep(0.0, 0.105, shadowDistance));
+      gl_FragColor = vec4(0.0, 0.0, 0.0, min(0.78, shade) * (1.0 - smoothstep(24.0, 56.0, gl_FragCoord.z / gl_FragCoord.w)));
     }`,
   transparent: true, depthWrite: false,
 });
@@ -1334,17 +1380,50 @@ function makeArtwork(parent, side, localZ, imageIndex, createDisplay) {
 
   const pic = new THREE.Mesh(
     artworkGeometryFor('placeholder', 2, ART_H),
-    new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.94, metalness: 0.0 }));
-  // Matte print response. Compress the overlapping hotspots independently
-  // of the image colours so detail survives on dark and near-white prints.
+    new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.90, metalness: 0.0 }));
+  // Matte museum print response with subtle cotton-rag weave micro-texture
+  // faded cleanly at distance to avoid moire, while keeping highlights faithful.
   pic.material.onBeforeCompile = shader => {
-    shader.fragmentShader = shader.fragmentShader.replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
-      vec3 printIllumination = reflectedLight.directDiffuse / max(diffuseColor.rgb, vec3(0.0001));
-      reflectedLight.directDiffuse = diffuseColor.rgb * (1.0 - exp(-printIllumination * 1.6));
-      reflectedLight.indirectDiffuse += diffuseColor.rgb * 0.18;
-      reflectedLight.directSpecular *= 0.12;
-    `);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>
+        float ragHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }`)
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+        #ifdef USE_MAP
+          vec2 ragUv = vMapUv * 260.0;
+          float ragFade = 1.0 - smoothstep(0.35, 1.35, length(fwidth(ragUv)));
+          float ragWeave = (sin(ragUv.x * 6.283185) * sin(ragUv.y * 6.283185) * 0.5 + 0.5)
+            * 0.65 + ragHash(floor(ragUv)) * 0.35;
+          roughnessFactor = clamp(roughnessFactor + (ragWeave - 0.5) * 0.11 * ragFade, 0.78, 0.98);
+        #endif`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        #ifdef USE_MAP
+          if (ragFade > 0.01) {
+            vec3 rdp1 = dFdx(-vViewPosition), rdp2 = dFdy(-vViewPosition);
+            vec2 rduv1 = dFdx(vMapUv), rduv2 = dFdy(vMapUv);
+            vec3 rs = cross(rdp2, normal), rt = cross(normal, rdp1);
+            vec3 rT = rs * rduv1.x + rt * rduv2.x;
+            vec3 rB = rs * rduv1.y + rt * rduv2.y;
+            float rInv = inversesqrt(max(1e-18, max(dot(rT, rT), dot(rB, rB))));
+            vec2 rBump = vec2(cos(ragUv.x * 6.283185), cos(ragUv.y * 6.283185)) * (0.045 * ragFade);
+            normal = normalize(normal + (rT * rBump.x + rB * rBump.y) * rInv);
+          }
+        #endif`)
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+        vec3 printIllumination = reflectedLight.directDiffuse / max(diffuseColor.rgb, vec3(0.0001));
+        reflectedLight.directDiffuse = diffuseColor.rgb * (1.0 - exp(-printIllumination * 1.6));
+        reflectedLight.indirectDiffuse += diffuseColor.rgb * 0.16;
+        reflectedLight.directSpecular *= 0.14;
+        #ifdef USE_MAP
+          // Consistent inner frame rabbet shadow across every distance (no shadow-pool pop).
+          float topLip = smoothstep(0.0, 0.030, 1.0 - vMapUv.y);
+          float sideLip = smoothstep(0.0, 0.012, min(vMapUv.x, 1.0 - vMapUv.x));
+          float rabbetAO = mix(0.68, 1.0, topLip) * mix(0.86, 1.0, sideLip);
+          reflectedLight.directDiffuse *= rabbetAO;
+          reflectedLight.indirectDiffuse *= mix(0.82, 1.0, topLip * sideLip);
+        #endif
+      `);
   };
+  pic.material.customProgramCacheKey = () => 'museum-rag-print';
   pic.position.set(picX, ART_Y, localZ);
   pic.rotation.y = ry;
   pic.userData.pickable = true;
@@ -1466,7 +1545,11 @@ function ensurePictureSpotPool() {
 function updatePictureSpotPool() {
   ensurePictureSpotPool();
   for (const chunk of chunks) {
-    for (const slot of chunk.slots) slot.shadow.visible = slot.frame.visible;
+    for (const slot of chunk.slots) {
+      slot.shadow.visible = slot.frame.visible;
+      if (slot.standShadow) slot.standShadow.visible = slot.stand.visible;
+      if (slot.titleShadow) slot.titleShadow.visible = slot.titlePlaque.visible;
+    }
   }
   const activeFixtures = [];
   camera.updateMatrixWorld();
@@ -2040,9 +2123,15 @@ function setZoomHeld(active) {
 updaters.push((dt) => {
   const targetFov = zoomHeld && !focusState ? ZOOM_FOV : CAMERA_FOV;
   const nextFov = approachScalar(camera.fov, targetFov, ZOOM_FOV_SPEED * dt);
-  if (Math.abs(nextFov - camera.fov) < 0.001) return;
-  camera.fov = nextFov;
-  camera.updateProjectionMatrix();
+  if (Math.abs(nextFov - camera.fov) >= 0.001) {
+    camera.fov = nextFov;
+    camera.updateProjectionMatrix();
+  }
+  if (typeof bloomMixPass !== 'undefined') {
+    const zoomRatio = Math.max(0, Math.min(1, (CAMERA_FOV - camera.fov) / (CAMERA_FOV - ZOOM_FOV)));
+    const focusTarget = focusState && focusState.phase !== 'returning' ? focusState.t : zoomRatio * 0.85;
+    bloomMixPass.uniforms.focusAmount.value = approachScalar(bloomMixPass.uniforms.focusAmount.value, focusTarget, 4.5 * dt);
+  }
 });
 
 const autoWalkInput = { forward: true };
