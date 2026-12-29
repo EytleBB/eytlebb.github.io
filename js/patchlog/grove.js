@@ -197,6 +197,40 @@ export function patchShape(date, form, count, maxCount) {
 }
 
 /**
+ * A hand-drawn red-pencil loop around one patch: a slightly tilted, wobbly ellipse that
+ * overshoots its start (as a real pencil circle does) and ends in a small outward flick.
+ * `pass` varies the jitter so a lighter retrace never sits exactly on the first stroke.
+ */
+export function pencilLoop(date, box, pass = 0) {
+  const rnd = seededRandom(`loop:${date}:${pass}`);
+  const shape = seededRandom(`loop:${date}`);
+  const rx = box.rx + 1.6;
+  const ry = box.ry + 1.1;
+  const tilt = (-7 + shape() * 9) * Math.PI / 180;
+  const start = -Math.PI * (0.38 + shape() * 0.22);
+  const sweep = Math.PI * 2 * (1.1 + shape() * 0.07);
+  const phaseA = shape() * Math.PI * 2;
+  const phaseB = shape() * Math.PI * 2;
+  const steps = 34;
+  const points = [];
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps;
+    const a = start - sweep * t;
+    // Spiral slightly inward so the overlap reads as two separate lines, plus a gentle hand wobble.
+    const spiral = 1.08 - 0.16 * t + (pass ? 0.03 : 0);
+    const wobble = 1 + 0.06 * Math.sin(a * 2 + phaseA) + 0.035 * Math.sin(a * 3 + phaseB) + (rnd() - 0.5) * 0.02;
+    const flick = t > 0.9 ? (t - 0.9) * 1.4 : 0;
+    const ex = Math.cos(a) * rx * spiral * wobble * (1 + flick);
+    const ey = Math.sin(a) * ry * spiral * wobble * (1 + flick * 0.4);
+    points.push([
+      box.cx + ex * Math.cos(tilt) - ey * Math.sin(tilt),
+      box.cy + ex * Math.sin(tilt) + ey * Math.cos(tilt),
+    ]);
+  }
+  return `M${round(points[0][0])} ${round(points[0][1])}${smoothSegments(points)}`;
+}
+
+/**
  * Markup for one year's grove.
  * @param {{year:number, months:number[], counts:Map<string,number>, maxCount:number, monthLabel:(m:number)=>string}} options
  */
@@ -234,8 +268,8 @@ export function groveMarkup({ year, months, counts, maxCount, monthLabel }) {
       });
       halos.push(`
         <g class="pl-halo" data-halo="${date}">
-          <ellipse cx="${shape.box.cx}" cy="${shape.box.cy}" rx="${shape.box.rx}" ry="${shape.box.ry}"/>
-          <path d="M${shape.pointerX + 2.5} ${shape.box.cy}l3.6 -2.6v5.2z"/>
+          <path class="pl-halo-stroke" d="${pencilLoop(date, shape.box)}" pathLength="1"/>
+          <path class="pl-halo-retrace" d="${pencilLoop(date, shape.box, 1)}" pathLength="1"/>
         </g>`);
     }
 
@@ -297,6 +331,12 @@ export function groveMarkup({ year, months, counts, maxCount, monthLabel }) {
         <filter id="plg-grain" x="0" y="0" width="100%" height="100%">
           <feTurbulence type="fractalNoise" baseFrequency="0.52 0.05" numOctaves="3" seed="${year}"/>
           <feColorMatrix values="0 0 0 0 0.28  0 0 0 0 0.25  0 0 0 0 0.21  -1.8 0 0 0 1.05"/>
+        </filter>
+        <filter id="plg-pencil" x="-15%" y="-35%" width="130%" height="170%">
+          <feTurbulence type="fractalNoise" baseFrequency="2.2" numOctaves="2" seed="11" result="tooth"/>
+          <feDisplacementMap in="SourceGraphic" in2="tooth" scale="0.45" xChannelSelector="R" yChannelSelector="G" result="rough"/>
+          <feColorMatrix in="tooth" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  1.9 0 0 0 -0.2" result="grain"/>
+          <feComposite in="rough" in2="grain" operator="in"/>
         </filter>
         <clipPath id="plg-frame"><rect x="${GROVE.plateLeft}" y="${GROVE.plateTop}" width="${plateW}" height="${plateH}" rx="1.5"/></clipPath>
         ${defs.join('')}

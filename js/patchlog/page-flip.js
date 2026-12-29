@@ -5,25 +5,26 @@
 
 const PAGE_W = 539;
 const PAGE_H = 718;
+const SINGLE_PEEK = 80;
 const LINE_H = 31.09375;
 
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 
-function buildRules() {
+function buildRules(fill = 'rgba(38,36,30,0.32)') {
   return 'url("data:image/svg+xml,' + encodeURIComponent(
-    '<svg xmlns="http://www.w3.org/2000/svg" width="437" height="592" fill="rgba(38,36,30,0.32)">' +
+    `<svg xmlns="http://www.w3.org/2000/svg" width="437" height="592" fill="${fill}">` +
     Array.from({ length: 20 }, (_, i) => `<rect y="${i * LINE_H}" width="437" height="1"/>`).join('') +
     '</svg>') + '")';
 }
 
-function buildGrain() {
-  const noise = (id, freq, k, b) => `<filter id="${id}" x="0" y="0" width="100%" height="100%">` +
+function buildGrain(r = 0.45, g = 0.38, b = 0.22, k1 = 0.24, b1 = -0.07, k2 = 0.12, b2 = -0.04) {
+  const noise = (id, freq, k, off) => `<filter id="${id}" x="0" y="0" width="100%" height="100%">` +
     `<feTurbulence type="fractalNoise" baseFrequency="${freq}" numOctaves="3" stitchTiles="stitch"/>` +
-    `<feColorMatrix values="0 0 0 0 .45 0 0 0 0 .38 0 0 0 0 .22 ${k} 0 0 0 ${b}"/></filter>` +
+    `<feColorMatrix values="0 0 0 0 ${r} 0 0 0 0 ${g} 0 0 0 0 ${b} ${k} 0 0 0 ${off}"/></filter>` +
     `<rect width="100%" height="100%" filter="url(#${id})"/>`;
   return 'url("data:image/svg+xml,' + encodeURIComponent(
     '<svg xmlns="http://www.w3.org/2000/svg" width="260" height="260">' +
-    noise('a', 0.75, 0.24, -0.07) + noise('b', 0.035, 0.12, -0.04) + '</svg>') + '")';
+    noise('a', 0.75, k1, b1) + noise('b', 0.035, k2, b2) + '</svg>') + '")';
 }
 
 function makePageEl() {
@@ -39,6 +40,7 @@ export class PageFlip {
     cover = null,
     endpaper = '',
     onChange,
+    onRender,
     minPages = 8,
     keyboard = true,
     label = '',
@@ -48,6 +50,7 @@ export class PageFlip {
     this.coverMarkup = cover;
     this.endpaperMarkup = endpaper;
     this.onChange = onChange;
+    this.onRender = onRender;
     this.minPages = minPages;
     this.keyboard = keyboard;
 
@@ -74,6 +77,12 @@ export class PageFlip {
     const book = this.book = document.createElement('div');
     book.className = 'pf-book';
 
+    const clip = this.clip = document.createElement('div');
+    clip.className = 'pf-clip';
+    const stage = this.stage = document.createElement('div');
+    stage.className = 'pf-stage';
+    clip.append(stage);
+
     this.left = makePageEl();
     this.under = makePageEl();
     this.front = makePageEl();
@@ -88,12 +97,22 @@ export class PageFlip {
     this.measure.style.visibility = 'hidden';
     this.measure.setAttribute('aria-hidden', 'true');
 
-    book.append(this.measure, this.left, this.under, this.front, this.wrap);
+    stage.append(this.left, this.under, this.front, this.wrap);
+    book.append(this.measure, clip);
 
-    const rules = buildRules();
-    book.style.setProperty('--rule-l', rules);
-    book.style.setProperty('--rule-r', rules);
-    book.style.setProperty('--grain', buildGrain());
+    const rulesDay = buildRules('rgba(38,36,30,0.32)');
+    const rulesNight = buildRules('rgba(218,226,236,0.13)');
+    const rulesHorror = buildRules('rgba(222,201,196,0.13)');
+    const grainDay = buildGrain();
+    const grainNight = buildGrain(0.68, 0.74, 0.82, 0.09, -0.03, 0.05, -0.02);
+    book.style.setProperty('--rule-l', rulesDay);
+    book.style.setProperty('--rule-r', rulesDay);
+    book.style.setProperty('--rule-day', rulesDay);
+    book.style.setProperty('--rule-night', rulesNight);
+    book.style.setProperty('--rule-horror', rulesHorror);
+    book.style.setProperty('--grain', grainDay);
+    book.style.setProperty('--grain-day', grainDay);
+    book.style.setProperty('--grain-night', grainNight);
     root.append(book);
 
     this.bind();
@@ -121,7 +140,7 @@ export class PageFlip {
     this.single = cw < 620;
     this.W = PAGE_W;
     this.H = PAGE_H;
-    this.spine = this.single ? 0 : this.W;
+    this.spine = this.single ? SINGLE_PEEK : this.W;
     this.step = this.single ? 1 : 2;
 
     this.scale = Math.min(cw / (this.spine + this.W), ch / this.H);
@@ -130,8 +149,9 @@ export class PageFlip {
     for (const el of [this.left, this.under, this.front, this.flap, this.measure, this.wrap]) {
       el.style.width = `${this.W}px`;
       el.style.height = `${this.H}px`;
-      el.style.left = `${el === this.left || el === this.flap ? 0 : this.spine}px`;
+      el.style.left = `${el === this.left ? this.spine - this.W : this.spine}px`;
     }
+    this.left.style.clipPath = this.single ? `inset(0 0 0 ${this.W - this.spine}px)` : '';
     this.flap.style.left = '0';
     this.wrap.style.left = `${this.spine}px`;
 
@@ -348,8 +368,15 @@ export class PageFlip {
     return clamped - (clamped % this.step);
   }
 
+  leftSlotFor(k) {
+    if (!this.single) return this.slotAt(k);
+    if (k <= 0) return null;
+    if (this.hasCover && k === 1) return { kind: 'endpaper', date: null };
+    return { kind: 'page', date: null, html: '' };
+  }
+
   restShift(k) {
-    return this.hasCover && !this.single && k === 0 ? -this.W / 2 : 0;
+    return this.hasCover && k === 0 ? -this.spine / 2 : 0;
   }
 
   applyBookTransform() {
@@ -395,8 +422,9 @@ export class PageFlip {
       el.className = `pf-page ${side} is-endpaper`;
       body.innerHTML = '';
       body.hidden = true;
-      coverSlot.innerHTML = this.endpaperMarkup || '';
-      coverSlot.hidden = false;
+      // Only the 3D flipping flap ever displays the static endpaper ghost; resting `this.left` sits under the live sheet.
+      coverSlot.innerHTML = el === this.flap ? (this.endpaperMarkup || '') : '';
+      coverSlot.hidden = el !== this.flap;
     } else {
       el.className = `pf-page ${side}`;
       coverSlot.innerHTML = '';
@@ -412,8 +440,11 @@ export class PageFlip {
       el.style.filter = '';
       el.style.visibility = '';
     }
+    this.front.style.display = '';
     this.front.style.transform = '';
     this.wrap.style.opacity = '';
+    this.wrap.style.visibility = '';
+    this.root.classList.remove('pv-cover-turn');
     if (this.edge) {
       this.edge.style.display = 'none';
       this.edge.style.opacity = '';
@@ -421,13 +452,14 @@ export class PageFlip {
     if (this.strip) this.strip.style.display = 'none';
 
     const closed = this.hasCover && this.k === 0;
-    const hideLeft = this.single || closed;
-    this.left.style.display = hideLeft ? 'none' : '';
-    if (!hideLeft) this.setSlot(this.left, this.slotAt(this.k), 'left');
+    const leftSlot = closed ? null : this.leftSlotFor(this.k);
+    this.left.style.display = leftSlot ? '' : 'none';
+    if (leftSlot) this.setSlot(this.left, leftSlot, 'left');
     this.setSlot(this.front, this.slotAt(this.single ? this.k : this.k + 1), 'right');
     this.front.style.clipPath = 'none';
     this.under.style.display = 'none';
     this.wrap.style.display = 'none';
+    this.shade(this.front);
     this.shade(this.under);
     this.shade(this.flap);
 
@@ -443,6 +475,7 @@ export class PageFlip {
         single: this.single,
       });
     }
+    this.onRender?.();
   }
 
   /* ---------- Turning physics ---------- */
@@ -465,16 +498,16 @@ export class PageFlip {
       : { kind: 'page', date: null, html: '' };
 
     if (dir > 0) {
-      const hideLeft = this.single || (this.hasCover && fromK === 0);
-      this.left.style.display = hideLeft ? 'none' : '';
-      if (!hideLeft) this.setSlot(this.left, this.slotAt(fromK), 'left');
+      const leftSlot = (this.hasCover && fromK === 0) ? null : this.leftSlotFor(fromK);
+      this.left.style.display = leftSlot ? '' : 'none';
+      if (leftSlot) this.setSlot(this.left, leftSlot, 'left');
       this.setSlot(this.front, this.slotAt(this.single ? fromK : fromK + 1), 'right');
       this.setSlot(this.flap, this.single ? singleBack : this.slotAt(toK), this.single ? 'back' : 'left');
       this.setSlot(this.under, this.slotAt(this.single ? toK : toK + 1), 'right');
     } else {
-      const hideLeft = this.single || (this.hasCover && toK === 0);
-      this.left.style.display = hideLeft ? 'none' : '';
-      if (!hideLeft) this.setSlot(this.left, this.slotAt(toK), 'left');
+      const leftSlot = (this.hasCover && toK === 0) ? null : this.leftSlotFor(toK);
+      this.left.style.display = leftSlot ? '' : 'none';
+      if (leftSlot) this.setSlot(this.left, leftSlot, 'left');
       this.setSlot(this.front, this.slotAt(this.single ? toK : toK + 1), 'right');
       this.setSlot(this.flap, this.single ? singleBack : this.slotAt(fromK), this.single ? 'back' : 'left');
       this.setSlot(this.under, this.slotAt(this.single ? fromK : fromK + 1), 'right');
@@ -494,9 +527,10 @@ export class PageFlip {
       mode: 'peek',
       fromDate: this.activeDate,
       toDate: targetDate !== null && targetDate !== undefined ? targetDate : this.defaultDateForSpread(toK),
-      touchesCover: this.hasCover && !this.single && (fromK === 0 || toK === 0),
+      touchesCover: this.hasCover && (fromK === 0 || toK === 0),
     };
     this.draw();
+    this.onRender?.();
     this.loop();
     return true;
   }
@@ -566,67 +600,100 @@ export class PageFlip {
     const deg = o * 180;
     const open = deg >= 90;
     if (t.touchesCover) {
-      this.shift = -(W / 2) * (1 - o);
+      this.shift = -(this.spine / 2) * (1 - o);
       this.applyBookTransform();
     }
     const hinge = W * 0.055;
     // After 90°, retract the hinge back to the spine so the opened endpaper aligns cleanly.
     const a = hinge * (1 - Math.max(0, (deg - 90) / 90));
-    const depth = W * 0.011 * Math.min(1, (180 - deg) / 25);
+    const maxDepth = W * 0.011;
+    const depthScale = Math.min(1, (180 - deg) / 25);
+    const depth = maxDepth * depthScale;
     const turn = (x, y = H / 2) =>
       `translateX(${x}px) translateY(${y}px) perspective(${W * 7}px) rotateY(${-deg}deg) translateY(${-y}px)`;
-    const dim = `brightness(${1 - 0.3 * Math.sin(o * Math.PI)})`;
+    const dimAmt = 0.3 * Math.sin(o * Math.PI);
 
     if (!this.edge) {
       this.edge = document.createElement('div');
       this.edge.className = 'pv-edge';
       this.edge.setAttribute('aria-hidden', 'true');
-      this.book.append(this.edge);
+      this.stage.append(this.edge);
     }
     if (!this.strip) {
       this.strip = this.front.cloneNode(true);
       this.strip.setAttribute('aria-hidden', 'true');
       this.strip.style.pointerEvents = 'none';
-      this.book.insertBefore(this.strip, this.front);
+      this.stage.insertBefore(this.strip, this.front);
     }
-
-    const singleCoverFade = this.single && open ? clamp((180 - deg) / 40, 0, 1) : 1;
 
     this.front.style.transformOrigin = '0 0';
     this.flap.style.transformOrigin = '0 0';
     this.front.style.clipPath = `inset(0 0 0 ${hinge}px)`;
     this.flap.style.clipPath = 'none';
-    this.front.style.visibility = open ? 'hidden' : '';
+    this.front.style.display = open ? 'none' : '';
+    this.front.style.visibility = '';
     this.front.style.transform = `${turn(hinge)} translateX(${-hinge}px)`;
-    this.front.style.filter = dim;
 
+    // Keep the back endpaper & birch-grove ghost completely out of the render tree while deg < 90°,
+    // so it can never bleed through the front cover when hovering or starting a cover flip.
     this.wrap.style.display = open ? '' : 'none';
-    this.wrap.style.opacity = this.single ? String(singleCoverFade) : '';
+    this.wrap.style.visibility = '';
+    this.wrap.style.opacity = '';
+    this.root.classList.toggle('pv-cover-turn', !this.single && open);
     this.flap.style.transform = `${turn(a)} translateZ(${-depth}px) scaleX(${(W - a) / W}) rotateY(180deg) translateX(${-W}px)`;
-    this.flap.style.filter = dim;
 
-    Object.assign(this.strip.style, {
-      display: '',
-      left: this.front.style.left,
-      width: this.front.style.width,
-      height: this.front.style.height,
-      visibility: '',
-      transform: '',
-      filter: '',
-      clipPath: `inset(0 ${W - (open ? a : hinge)}px 0 0)`,
-    });
+    if (this.strip.style.display !== '') {
+      Object.assign(this.strip.style, {
+        display: '',
+        left: this.front.style.left,
+        width: this.front.style.width,
+        height: this.front.style.height,
+        visibility: '',
+        transform: '',
+        filter: '',
+      });
+    }
+    this.strip.style.clipPath = `inset(0 ${W - (open ? a : hinge)}px 0 0)`;
     this.shade(this.under);
-    this.shade(this.flap);
-    Object.assign(this.edge.style, {
-      display: 'block',
-      left: this.front.style.left || `${this.front.offsetLeft}px`,
-      top: '3px',
-      width: `${depth}px`,
-      height: `${H - 6}px`,
-      transform: `${turn(open ? a : hinge, H / 2 - 3)} translateX(${W - (open ? a : hinge)}px) rotateY(90deg)`,
-      filter: dim,
-      opacity: this.single ? String(singleCoverFade) : '',
-    });
+    // Compositor-only black overlay matches filter:brightness(1 - dimAmt) without re-rasterizing cover/SVG filters.
+    if (open) {
+      this.shade(this.front);
+      this.dimPage(this.flap, dimAmt);
+    } else {
+      this.dimPage(this.front, dimAmt);
+      this.shade(this.flap);
+    }
+    if (this.edge.style.display !== 'block') {
+      Object.assign(this.edge.style, {
+        display: 'block',
+        left: this.front.style.left || `${this.front.offsetLeft}px`,
+        top: '3px',
+        width: `${maxDepth}px`,
+        height: `${H - 6}px`,
+      });
+    }
+    this.edge.style.transform = `${turn(open ? a : hinge, H / 2 - 3)} translateX(${W - (open ? a : hinge)}px) rotateY(90deg) scaleX(${depthScale})`;
+    this.edge.style.filter = `brightness(${1 - dimAmt})`;
+    this.edge.style.opacity = '';
+  }
+
+  dimPage(el, amount) {
+    const s = el.querySelector('.pf-shade');
+    if (amount <= 0.002) {
+      if (s.style.display !== 'none') s.style.display = 'none';
+      return;
+    }
+    if (s.dataset.mode !== 'dim') {
+      s.dataset.mode = 'dim';
+      Object.assign(s.style, {
+        width: `${this.W}px`,
+        height: `${this.H}px`,
+        background: '#000',
+        transform: 'none',
+      });
+    }
+    if (s.style.display !== 'block') s.style.display = 'block';
+    s.style.opacity = String(amount);
   }
 
   draw() {
@@ -635,6 +702,9 @@ export class PageFlip {
       this.drawCoverFlip();
       return;
     }
+    this.front.style.display = '';
+    this.root.classList.remove('pv-cover-turn');
+    this.shade(this.front);
     const { W, H } = this;
     const cy = t.cy;
     let [x, y] = t.cur;
@@ -650,7 +720,7 @@ export class PageFlip {
 
     if (t.touchesCover) {
       const openFactor = clamp((W - x) / (2 * W), 0, 1);
-      this.shift = -(W / 2) * (1 - openFactor);
+      this.shift = -(this.spine / 2) * (1 - openFactor);
       this.applyBookTransform();
     }
 
@@ -665,7 +735,8 @@ export class PageFlip {
     }
 
     this.wrap.style.display = '';
-    this.wrap.style.opacity = this.single ? String(clamp((x + W) / (W * 0.45), 0, 1)) : '';
+    this.wrap.style.visibility = '';
+    this.wrap.style.opacity = '';
     const nx = dx / len;
     const ny = dy / len;
     const mx = (W + x) / 2;
@@ -699,26 +770,30 @@ export class PageFlip {
     const fade = Math.max(0, Math.min(1, len / 60, (x + W) / 80));
     const wide = Math.max(24, Math.min(len / 3, W * 0.3));
     this.shade(this.under, mx, my, Math.atan2(ny, nx), wide, fade,
-      'linear-gradient(to right,rgba(0,0,0,.34),transparent)');
+      'var(--pf-curl-under, linear-gradient(to right,rgba(0,0,0,.34),transparent))');
     this.shade(this.flap, W - mx, my, Math.atan2(ny, -nx), wide, fade,
-      'linear-gradient(to right,rgba(0,0,0,.2),rgba(255,255,255,.16) 22%,rgba(0,0,0,.05) 55%,transparent)');
+      'var(--pf-curl-flap, linear-gradient(to right,rgba(0,0,0,.2),rgba(255,255,255,.16) 22%,rgba(0,0,0,.05) 55%,transparent))');
   }
 
   shade(el, x, y, angle, width, opacity, background) {
     const s = el.querySelector('.pf-shade');
     if (x === undefined) {
-      s.style.display = 'none';
+      if (s.style.display !== 'none') s.style.display = 'none';
       return;
     }
+    const maxW = this.W * 0.3;
     const h = this.H * 3;
-    Object.assign(s.style, {
-      display: 'block',
-      width: `${width}px`,
-      height: `${h}px`,
-      opacity,
-      background,
-      transform: `translate(${x}px,${y - h / 2}px) rotate(${angle}rad)`,
-    });
+    if (s.dataset.mode !== background) {
+      s.dataset.mode = background;
+      Object.assign(s.style, {
+        width: `${maxW}px`,
+        height: `${h}px`,
+        background,
+      });
+    }
+    if (s.style.display !== 'block') s.style.display = 'block';
+    s.style.opacity = String(opacity);
+    s.style.transform = `translate(${x}px,${y - h / 2}px) rotate(${angle}rad) scaleX(${width / maxW})`;
   }
 
   /* ---------- Public navigation & sync API ---------- */
@@ -838,9 +913,6 @@ export class PageFlip {
 
   setEndpaper(markup) {
     this.endpaperMarkup = markup;
-    if (!this.single && !this.turn && this.hasCover && this.k === 2) {
-      this.setSlot(this.left, this.slotAt(2), 'left');
-    }
   }
 
   setLabel(label) {
@@ -880,18 +952,20 @@ export class PageFlip {
       const centerX = rr.left + rr.width / 2;
       const centerY = rr.top + rr.height / 2;
       return {
-        spineX: centerX + this.shift * this.scale,
+        spineX: centerX + (this.shift + (this.spine - this.W) / 2) * this.scale,
         topY: centerY - (this.H / 2) * this.scale,
       };
     };
 
-    const pos = (e, origin = spineOrigin()) => {
-      const rawX = (e.clientX - origin.spineX) / this.scale;
-      const rawY = (e.clientY - origin.topY) / this.scale;
-      return [this.single ? rawX + this.W / 2 : rawX, rawY];
-    };
+    const pos = (e, origin = spineOrigin()) => [
+      (e.clientX - origin.spineX) / this.scale,
+      (e.clientY - origin.topY) / this.scale,
+    ];
 
-    const follow = ([x, y]) => [this.single ? 2 * x - this.W : x, y];
+    const follow = ([x, y]) => [
+      this.single ? this.W - (2 * this.W * (this.W - x)) / (this.W + this.spine) : x,
+      y,
+    ];
 
     book.addEventListener('pointerdown', e => {
       if (e.button || drag) return;
