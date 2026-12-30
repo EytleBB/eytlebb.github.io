@@ -8,10 +8,10 @@ import { escapeHtml, motionAllowed } from '../core/dom.js';
 import { loadLogDates, loadLogText } from '../data/loaders.js';
 import {
   bindPages, dateParts, diaryYears, inkCount, landingPage, monthName,
-  openingLine, splitParagraphs, stamp, trunkMonths, weekdayName,
+  seededRandom, splitParagraphs, stamp, trunkMonths, weekdayName,
 } from '../patchlog/diary-data.js';
-import { GROVE, groveMarkup } from '../patchlog/grove.js';
-import { PageFlip } from '../patchlog/page-flip.js?v=patchlog-20261229b';
+import { GROVE, groveMarkup } from '../patchlog/grove.js?v=patchlog-20261230a';
+import { PageFlip } from '../patchlog/page-flip.js?v=patchlog-20261230b';
 
 const BOOKMARK_KEY = 'patchlog.page';
 const COVER = 'cover';
@@ -60,12 +60,128 @@ export function renderPatchlog(stage, data = null) {
   let amt = 0;
   let desk = 0;
   let deskInit = false;
+  let deskAnim = null;
   let prevSmall = null;
   let lastFrame = 0;
   let hoverTarget = 0;
   let cornerHover = 0;
   let cornerState = false;
+  let flightCount = 0;
+  let prevDeskTarget = null;
+  let prevSmallDir = 0;
+  let prevSmallOut = 0;
+  let lastArchetype = -1;
+  // Endpaper anchor matches .pv-ghost exactly (pivot 0.20, 0.85; angle -2.5deg) so handoff never twitches.
+  const ENDPAPER_ANGLE = -2.5;
+  const ENDPAPER_PIVOT_X = 0.2;
+  const ENDPAPER_PIVOT_Y = 0.85;
+  let flight = {
+    archetype: 'loft',
+    dur: 680,
+    liftPx: 54,
+    skew: 0.92,
+    swayX: 16,
+    swayY: 0,
+    overshootX: 6,
+    bank: 7,
+    swayRot: 0,
+    landAngle: 1.2,
+    cornerOffset: 0,
+    pivotEndX: 0.78,
+    pivotEndY: 0.68,
+    scaleLift: 0.04,
+  };
   let layoutDirty = true;
+
+  // Four distinct natural paper-glide archetypes so successive flights visibly differ.
+  const FLIGHT_ARCHETYPES = ['loft', 'skim', 'swoop', 'flutter'];
+
+  function rollFlight({ keepLandAngle = false, keepCornerOffset = false } = {}) {
+    flightCount += 1;
+    const entropy = typeof crypto !== 'undefined' && crypto.getRandomValues
+      ? crypto.getRandomValues(new Uint32Array(2)).join('-')
+      : Math.random().toString(36).slice(2);
+    const rnd = seededRandom(`sheet-flight:${flightCount}:${Date.now()}:${entropy}`);
+    let idx = Math.floor(rnd() * FLIGHT_ARCHETYPES.length);
+    if (idx === lastArchetype) idx = (idx + 1 + Math.floor(rnd() * (FLIGHT_ARCHETYPES.length - 1))) % FLIGHT_ARCHETYPES.length;
+    lastArchetype = idx;
+    const archetype = FLIGHT_ARCHETYPES[idx];
+
+    let liftPx = 56;
+    let skew = 0.95;
+    let swayX = 0;
+    let swayY = 0;
+    let overshootX = 0;
+    let bank = 0;
+    let swayRot = 0;
+    let scaleLift = 0.03;
+    let dur = 680;
+
+    if (archetype === 'loft') {
+      // Catches air and rises in a buoyant high arc before floating down softly past rest.
+      dur = 690 + rnd() * 130;
+      liftPx = 50 + rnd() * 38;
+      skew = 0.74 + rnd() * 0.24;
+      overshootX = 6 + rnd() * 10;
+      bank = (rnd() < 0.5 ? 1 : -1) * (5 + rnd() * 7);
+      swayX = (rnd() - 0.5) * 20;
+      scaleLift = 0.042 + rnd() * 0.032;
+    } else if (archetype === 'skim') {
+      // Low, effortless glide just above the linen with a lazy yaw like sliding a kraft sheet.
+      dur = 580 + rnd() * 120;
+      liftPx = 8 + rnd() * 16;
+      skew = 0.95 + rnd() * 0.35;
+      overshootX = 4 + rnd() * 7;
+      bank = (rnd() < 0.5 ? -1 : 1) * (3 + rnd() * 5.5);
+      swayX = (rnd() - 0.5) * 14;
+      scaleLift = 0.015 + rnd() * 0.018;
+    } else if (archetype === 'swoop') {
+      // Drops gracefully off the endpaper first, then swings back up onto its resting spot.
+      dur = 700 + rnd() * 130;
+      liftPx = -(28 + rnd() * 30);
+      skew = 0.78 + rnd() * 0.32;
+      overshootX = 5 + rnd() * 9;
+      bank = -(5.5 + rnd() * 7.5);
+      swayX = (rnd() - 0.5) * 22;
+      scaleLift = 0.028 + rnd() * 0.026;
+    } else {
+      // Classic falling-leaf S-sway: gentle lift paired with a rocking left-right flutter.
+      dur = 760 + rnd() * 150;
+      liftPx = 22 + rnd() * 32;
+      skew = 0.85 + rnd() * 0.28;
+      const side = rnd() < 0.5 ? 1 : -1;
+      swayX = side * (16 + rnd() * 18);
+      swayY = -side * (16 + rnd() * 18);
+      overshootX = 3 + rnd() * 6;
+      bank = side * (3 + rnd() * 4.5);
+      swayRot = side * (5 + rnd() * 6.5);
+      scaleLift = 0.032 + rnd() * 0.025;
+    }
+
+    flight = {
+      archetype,
+      dur,
+      liftPx,
+      skew,
+      swayX,
+      swayY,
+      overshootX,
+      bank,
+      swayRot,
+      landAngle: keepLandAngle ? flight.landAngle : (rnd() - 0.5) * 5.2,
+      cornerOffset: keepCornerOffset ? flight.cornerOffset : (rnd() - 0.5) * 5.0,
+      pivotEndX: 0.62 + rnd() * 0.26,
+      pivotEndY: 0.42 + rnd() * 0.36,
+      scaleLift,
+    };
+  }
+
+  function easeGlide(t) {
+    // Organic paper ease: quick gentle lift-off, airy long coast, soft cushioned settle.
+    return t < 0.5
+      ? 4 * t * t * t
+      : 1 - Math.pow(-2 * t + 2, 3) / 2;
+  }
   let cachedReaderShift = 0;
   let cachedBaseLeft = 0;
   let cachedBookTop = 0;
@@ -175,7 +291,7 @@ export function renderPatchlog(stage, data = null) {
     clone.removeAttribute('tabindex');
     clone.removeAttribute('aria-expanded');
     clone.setAttribute('aria-hidden', 'true');
-    clone.querySelectorAll('defs, button, .pl-tip, .pv-sheet-lift').forEach(node => node.remove());
+    clone.querySelectorAll('defs, button, .pv-sheet-lift').forEach(node => node.remove());
     clone.querySelectorAll('[id]').forEach(node => node.removeAttribute('id'));
     clone.querySelectorAll('[inert]').forEach(node => node.removeAttribute('inert'));
     return clone.outerHTML;
@@ -210,8 +326,7 @@ export function renderPatchlog(stage, data = null) {
           <button type="button" class="pl-hot" data-date="${spot.date}"
             style="left:${spot.left}%;top:${spot.top}%;width:${spot.width}%;height:${spot.height}%"
             aria-label="${escapeHtml(`${stamp(spot.date)} ${weekdayName(spot.date, state.lang)} · ${inkLabel(view.counts.get(spot.date))}`)}"></button>`).join('')}
-      </div>
-      <div class="pl-tip" role="tooltip" hidden></div>`;
+      </div>`;
     // Hoist <defs> once into .pv-defs so both the live sheet and endpaper ghost share unique SVG IDs.
     const embeddedDefs = grove.querySelector('svg defs');
     if (embeddedDefs) defsHost.replaceChildren(embeddedDefs);
@@ -313,7 +428,7 @@ export function renderPatchlog(stage, data = null) {
     const ph = flip.H * flip.scale;
     const w = pw * 0.86;
     const h = ph * 0.86;
-    const gap = 18;
+    const gap = 24;
     const small = narrow.matches || flip.single || (innerWidth - 2 * pw - w - gap) < 24;
 
     if (layoutDirty || flip.scale !== cachedScale || flip.single !== cachedSingle) {
@@ -381,16 +496,60 @@ export function renderPatchlog(stage, data = null) {
 
     if (!deskInit || prevSmall !== small) {
       desk = sheetState(flip, flip.k).out;
+      deskAnim = null;
+      prevDeskTarget = deskTarget;
+      prevSmallOut = out;
+      prevSmallDir = 0;
       deskInit = true;
       prevSmall = small;
     }
 
     const motion = motionAllowed();
+    const isDragging = Boolean(turn && turn.mode === 'drag');
+    if (!small) {
+      if (prevDeskTarget !== null && Math.abs(deskTarget - prevDeskTarget) > 0.05) {
+        const flyingOut = deskTarget > prevDeskTarget;
+        rollFlight({ keepLandAngle: !flyingOut });
+        if (motion && !isDragging) {
+          deskAnim = { from: desk, to: deskTarget, t0: now, dur: flight.dur * Math.max(0.55, Math.abs(deskTarget - desk)) };
+        }
+      }
+      prevDeskTarget = deskTarget;
+    } else {
+      deskAnim = null;
+      const delta = out - prevSmallOut;
+      if (Math.abs(delta) > 0.001) {
+        const dir = delta > 0 ? 1 : -1;
+        if (dir !== prevSmallDir) {
+          rollFlight({ keepCornerOffset: dir < 0 });
+          prevSmallDir = dir;
+        }
+      } else if (out <= 0.002 || out >= 0.998) {
+        prevSmallDir = 0;
+      }
+      prevSmallOut = out;
+    }
+
     if (!motion) {
       desk = deskTarget;
+      deskAnim = null;
     } else if (!small) {
-      desk += (deskTarget - desk) * (1 - Math.exp(-dt / deskTau));
-      if (Math.abs(deskTarget - desk) < 0.0015) desk = deskTarget;
+      if (isDragging) {
+        deskAnim = null;
+        desk += (deskTarget - desk) * (1 - Math.exp(-dt / deskTau));
+        if (Math.abs(deskTarget - desk) < 0.0015) desk = deskTarget;
+      } else if (deskAnim) {
+        const p = clamp01((now - deskAnim.t0) / deskAnim.dur);
+        desk = mix(deskAnim.from, deskAnim.to, easeGlide(p));
+        if (p >= 1) {
+          desk = deskAnim.to;
+          deskAnim = null;
+        }
+      } else if (Math.abs(deskTarget - desk) > 0.0015) {
+        deskAnim = { from: desk, to: deskTarget, t0: now, dur: flight.dur * Math.max(0.55, Math.abs(deskTarget - desk)) };
+      } else {
+        desk = deskTarget;
+      }
     }
 
     const deskC = clamp01(desk);
@@ -408,7 +567,7 @@ export function renderPatchlog(stage, data = null) {
     if (nextCorner !== cornerState) {
       cornerState = nextCorner;
       sheet.classList.toggle('is-corner', cornerState);
-      if (cornerState) hideTip();
+      if (cornerState) clearHover();
       else hoverTarget = 0;
       syncSheetAria();
     }
@@ -425,7 +584,8 @@ export function renderPatchlog(stage, data = null) {
     }
 
     const c = clamp01(activeOut);
-    const arc = Math.sin(Math.PI * c);
+    const arc = Math.sin(Math.PI * Math.pow(c, flight.skew));
+    const wave = Math.sin(2 * Math.PI * c) * arc;
     let x = left + (flip.single ? flip.spine * flip.scale : 0) + pw * 0.07;
     let y = bookTop + ph * 0.07;
     let s = 1;
@@ -439,7 +599,7 @@ export function renderPatchlog(stage, data = null) {
       const headerBottom = cachedHeaderBottom;
       const textLeft = bookLeft + (flip.single ? flip.spine + 57 : 45) * flip.scale;
       const textTop = bookTop + 53 * flip.scale;
-      const cornerAngle = 18 - cornerHover * 2;
+      const cornerAngle = 18 + flight.cornerOffset - cornerHover * 2;
       const tanA = Math.tan(cornerAngle * Math.PI / 180);
 
       // Keep the sheet at full size (s = 1) and tuck it into the top-left corner so only its bottom-right corner peeks out.
@@ -463,11 +623,11 @@ export function renderPatchlog(stage, data = null) {
       const tx = vx - w;
       const ty = vy - h;
 
-      x = mix(x, tx, c);
-      y = mix(y, ty, c) - arc * 18;
-      angle = mix(-2.5, cornerAngle, c) - 4 * arc;
-      pivotX = mix(w * 0.2, w, c);
-      pivotY = mix(h * 0.85, h, c);
+      x = mix(x, tx, c) + wave * flight.swayX * 0.4;
+      y = mix(y, ty, c) - arc * (12 + Math.abs(flight.liftPx) * 0.25) + wave * flight.swayY * 0.35;
+      angle = mix(ENDPAPER_ANGLE, cornerAngle, c) + flight.bank * 0.65 * arc + wave * flight.swayRot * 0.5;
+      pivotX = mix(w * ENDPAPER_PIVOT_X, w, c);
+      pivotY = mix(h * ENDPAPER_PIVOT_Y, h, c);
       alpha = Math.max(o, clamp01(amt * 3));
 
       const topSpace = headerBottom + 12;
@@ -478,16 +638,25 @@ export function renderPatchlog(stage, data = null) {
       angle *= 1 - amt;
       liftOpacity = Math.max(arc * 0.7, cornerHover * 0.55);
     } else {
-      // Mirror the top-left corner glide: spring-driven sweep with an airy upward-left arc,
-      // single clockwise bank, trailing-corner pivot shift, subtle height scale, and floating shadow.
-      const lift = Math.min(46, ph * 0.095);
-      x = mix(x, left - w - gap, c);
-      y -= arc * lift;
-      s = 1 + arc * 0.04;
-      angle = mix(-2.5, 1.5, c) + 7 * arc;
-      pivotX = mix(w * 0.2, w * 0.82, c);
-      pivotY = mix(h * 0.85, h * 0.68, c);
-      liftOpacity = arc;
+      // Clamp vertical travel inside the viewport so bold arcs/swoops never clip behind the bars.
+      const maxUp = Math.max(12, cachedBookTop - 8);
+      const maxDown = Math.max(12, innerHeight - (y + h) - 16);
+      const liftClamped = flight.liftPx >= 0
+        ? Math.min(flight.liftPx, maxUp)
+        : -Math.min(-flight.liftPx, maxDown);
+      const driftWave = Math.sin(2 * Math.PI * c) * arc;
+      const swayYClamped = Math.max(-maxDown * 0.65, Math.min(maxUp * 0.65, flight.swayY));
+      // Subtle horizontal cushion past the landing spot (only outward) mimics paper momentum on linen.
+      const overshootEnv = c > 0 && c < 1 ? Math.sin(Math.PI * Math.pow(c, 1.9)) * Math.sin(Math.PI * c) : 0;
+      const overshoot = overshootEnv * (deskTarget >= 0.5 ? -flight.overshootX : flight.overshootX * 0.45);
+      x = mix(x, left - w - gap, c) + driftWave * flight.swayX + overshoot;
+      y += -arc * liftClamped + driftWave * swayYClamped;
+      s = 1 + arc * flight.scaleLift;
+      // Keep the endpaper anchor pivot (0.20, 0.85) exact at c = 0 to match .pv-ghost with zero handoff shift.
+      angle = mix(ENDPAPER_ANGLE, flight.landAngle, c) + flight.bank * arc + driftWave * flight.swayRot;
+      pivotX = mix(w * ENDPAPER_PIVOT_X, w * flight.pivotEndX, c);
+      pivotY = mix(h * ENDPAPER_PIVOT_Y, h * flight.pivotEndY, c);
+      liftOpacity = arc * (flight.archetype === 'skim' ? 0.45 : 1);
     }
 
     // Keep the sheet above .pf.is-turning (z:35) whenever it rests on the endpaper or is mid-flight,
@@ -514,31 +683,14 @@ export function renderPatchlog(stage, data = null) {
     syncSheet(now);
   }
 
-  /* ---------- Tooltip ---------- */
-  function showTip(button) {
-    const tip = grove.querySelector('.pl-tip');
-    if (!tip) return;
+  /* ---------- Hover highlight (no popup tooltip) ---------- */
+  function setHover(button) {
     const date = button.dataset.date;
     grove.querySelectorAll('.is-hover').forEach(node => node.classList.remove('is-hover'));
     grove.querySelector(`.pl-patch[data-date="${date}"]`)?.classList.add('is-hover');
     grove.querySelector(`[data-halo="${date}"]`)?.classList.add('is-hover');
-    tip.innerHTML = `
-      <span class="pl-tip-date">${stamp(date)}</span>
-      <span class="pl-tip-meta">${escapeHtml(weekdayName(date, state.lang))} · ${escapeHtml(inkLabel(view.counts.get(date) || 0))}</span>
-      <span class="pl-tip-line">${escapeHtml(openingLine(view.texts.get(date), 26))}</span>`;
-    tip.hidden = false;
-    const box = grove.getBoundingClientRect();
-    const spot = button.getBoundingClientRect();
-    const tipWidth = tip.offsetWidth;
-    let left = spot.left - box.left + spot.width / 2 - tipWidth / 2;
-    left = Math.max(2, Math.min(box.width - tipWidth - 2, left));
-    const above = spot.top - box.top - tip.offsetHeight - 8;
-    tip.style.left = `${left}px`;
-    tip.style.top = `${above < 0 ? spot.bottom - box.top + 8 : above}px`;
   }
-  function hideTip() {
-    const tip = grove.querySelector('.pl-tip');
-    if (tip) tip.hidden = true;
+  function clearHover() {
     grove.querySelectorAll('.is-hover').forEach(node => node.classList.remove('is-hover'));
   }
 
@@ -546,7 +698,7 @@ export function renderPatchlog(stage, data = null) {
   room.addEventListener('click', event => {
     const hot = event.target.closest('.pl-hot');
     if (hot) {
-      hideTip();
+      clearHover();
       turnTo(hot.dataset.date);
       return;
     }
@@ -562,7 +714,7 @@ export function renderPatchlog(stage, data = null) {
       return;
     }
     if (cornerState && event.target.closest('.pv-sheet')) {
-      hideTip();
+      clearHover();
       hoverTarget = 0;
       want = 1;
       return;
@@ -586,23 +738,23 @@ export function renderPatchlog(stage, data = null) {
   sheet.addEventListener('keydown', event => {
     if (cornerState && (event.key === 'Enter' || event.key === ' ')) {
       event.preventDefault();
-      hideTip();
+      clearHover();
       hoverTarget = 0;
       want = 1;
     }
   });
   grove.addEventListener('pointerover', event => {
     const hot = event.target.closest('.pl-hot');
-    if (hot && event.pointerType !== 'touch') showTip(hot);
+    if (hot && event.pointerType !== 'touch') setHover(hot);
   });
   grove.addEventListener('pointerout', event => {
-    if (event.target.closest('.pl-hot')) hideTip();
+    if (event.target.closest('.pl-hot')) clearHover();
   });
   grove.addEventListener('focusin', event => {
     const hot = event.target.closest('.pl-hot');
-    if (hot) showTip(hot);
+    if (hot) setHover(hot);
   });
-  grove.addEventListener('focusout', hideTip);
+  grove.addEventListener('focusout', clearHover);
 
   const onKey = event => {
     if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
