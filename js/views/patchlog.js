@@ -11,7 +11,7 @@ import {
   openingLine, splitParagraphs, stamp, trunkMonths, weekdayName,
 } from '../patchlog/diary-data.js';
 import { GROVE, groveMarkup } from '../patchlog/grove.js';
-import { PageFlip } from '../patchlog/page-flip.js?v=patchlog-20261229e';
+import { PageFlip } from '../patchlog/page-flip.js?v=patchlog-20261229f';
 
 const BOOKMARK_KEY = 'patchlog.page';
 const COVER = 'cover';
@@ -313,7 +313,7 @@ export function renderPatchlog(stage, data = null) {
     const ph = flip.H * flip.scale;
     const w = pw * 0.86;
     const h = ph * 0.86;
-    const gap = 18;
+    const gap = 24;
     const small = narrow.matches || flip.single || (innerWidth - 2 * pw - w - gap) < 24;
 
     if (layoutDirty || flip.scale !== cachedScale || flip.single !== cachedSingle) {

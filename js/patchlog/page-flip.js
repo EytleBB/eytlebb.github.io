@@ -5,6 +5,7 @@
 
 const PAGE_W = 539;
 const PAGE_H = 718;
+const BOARD_PAD = 7;
 const SINGLE_PEEK = 80;
 const LINE_H = 31.09375;
 
@@ -83,6 +84,13 @@ export class PageFlip {
     stage.className = 'pf-stage';
     clip.append(stage);
 
+    this.boardLeft = document.createElement('div');
+    this.boardLeft.className = 'pf-board left';
+    this.boardLeft.setAttribute('aria-hidden', 'true');
+    this.boardRight = document.createElement('div');
+    this.boardRight.className = 'pf-board right';
+    this.boardRight.setAttribute('aria-hidden', 'true');
+
     this.left = makePageEl();
     this.under = makePageEl();
     this.front = makePageEl();
@@ -97,7 +105,7 @@ export class PageFlip {
     this.measure.style.visibility = 'hidden';
     this.measure.setAttribute('aria-hidden', 'true');
 
-    stage.append(this.left, this.under, this.front, this.wrap);
+    stage.append(this.boardLeft, this.boardRight, this.left, this.under, this.front, this.wrap);
     book.append(this.measure, clip);
 
     const rulesDay = buildRules('rgba(38,36,30,0.32)');
@@ -125,6 +133,39 @@ export class PageFlip {
     return this.coverMarkup !== null && this.coverMarkup !== undefined;
   }
 
+  get boardPad() {
+    return this.hasCover ? BOARD_PAD : 0;
+  }
+
+  sizePage(el, isBoard, side) {
+    const pad = isBoard ? this.boardPad : 0;
+    const w = this.W + pad;
+    const h = this.H + pad * 2;
+    el.style.width = `${w}px`;
+    el.style.height = `${h}px`;
+    el.style.top = pad ? `${-pad}px` : '0px';
+    if (el === this.flap) {
+      el.style.left = '0';
+    } else if (el === this.left) {
+      el.style.left = `${this.spine - w}px`;
+      el.style.clipPath = this.single ? `inset(0 0 0 ${w - this.spine}px)` : '';
+    } else {
+      el.style.left = `${this.spine}px`;
+    }
+  }
+
+  syncBoards({ closed = false, coverTurn = false } = {}) {
+    if (!this.hasCover) {
+      this.boardLeft.style.display = 'none';
+      this.boardRight.style.display = 'none';
+      return;
+    }
+    const showRight = !closed || coverTurn;
+    const showLeft = !closed && !coverTurn && !this.left.classList.contains('is-endpaper');
+    this.boardLeft.style.display = showLeft ? '' : 'none';
+    this.boardRight.style.display = showRight ? '' : 'none';
+  }
+
   /* ---------- Layout & Pagination ---------- */
   layout() {
     if (this.destroyed) return;
@@ -143,12 +184,28 @@ export class PageFlip {
     this.spine = this.single ? SINGLE_PEEK : this.W;
     this.step = this.single ? 1 : 2;
 
-    this.scale = Math.min(cw / (this.spine + this.W), ch / this.H);
+    const pad = this.boardPad;
+    const outerW = this.single ? (this.spine + this.W + pad) : (this.spine + this.W + pad * 2);
+    const outerH = this.H + pad * 2;
+    this.scale = Math.min(cw / outerW, ch / outerH);
     this.book.style.width = `${this.spine + this.W}px`;
     this.book.style.height = `${this.H}px`;
+    const bw = this.W + pad;
+    const bh = this.H + pad * 2;
+    for (const [board, leftPos, clip] of [
+      [this.boardLeft, this.spine - bw, this.single ? `inset(0 0 0 ${bw - this.spine}px)` : ''],
+      [this.boardRight, this.spine, ''],
+    ]) {
+      board.style.width = `${bw}px`;
+      board.style.height = `${bh}px`;
+      board.style.top = pad ? `${-pad}px` : '0px';
+      board.style.left = `${leftPos}px`;
+      board.style.clipPath = clip;
+    }
     for (const el of [this.left, this.under, this.front, this.flap, this.measure, this.wrap]) {
       el.style.width = `${this.W}px`;
       el.style.height = `${this.H}px`;
+      el.style.top = '0px';
       el.style.left = `${el === this.left ? this.spine - this.W : this.spine}px`;
     }
     this.left.style.clipPath = this.single ? `inset(0 0 0 ${this.W - this.spine}px)` : '';
@@ -414,12 +471,14 @@ export class PageFlip {
     const coverSlot = el.querySelector('.pf-cover-slot');
     if (slot.kind === 'cover') {
       el.className = `pf-page ${side} is-cover`;
+      this.sizePage(el, true, side);
       body.innerHTML = '';
       body.hidden = true;
       coverSlot.innerHTML = this.coverMarkup || '';
       coverSlot.hidden = false;
     } else if (slot.kind === 'endpaper') {
       el.className = `pf-page ${side} is-endpaper`;
+      this.sizePage(el, true, side);
       body.innerHTML = '';
       body.hidden = true;
       // Only the 3D flipping flap ever displays the static endpaper ghost; resting `this.left` sits under the live sheet.
@@ -427,6 +486,7 @@ export class PageFlip {
       coverSlot.hidden = el !== this.flap;
     } else {
       el.className = `pf-page ${side}`;
+      this.sizePage(el, false, side);
       coverSlot.innerHTML = '';
       coverSlot.hidden = true;
       body.hidden = false;
@@ -455,10 +515,12 @@ export class PageFlip {
     const leftSlot = closed ? null : this.leftSlotFor(this.k);
     this.left.style.display = leftSlot ? '' : 'none';
     if (leftSlot) this.setSlot(this.left, leftSlot, 'left');
+    else this.left.className = 'pf-page left';
     this.setSlot(this.front, this.slotAt(this.single ? this.k : this.k + 1), 'right');
     this.front.style.clipPath = 'none';
     this.under.style.display = 'none';
     this.wrap.style.display = 'none';
+    this.syncBoards({ closed, coverTurn: false });
     this.shade(this.front);
     this.shade(this.under);
     this.shade(this.flap);
@@ -501,6 +563,7 @@ export class PageFlip {
       const leftSlot = (this.hasCover && fromK === 0) ? null : this.leftSlotFor(fromK);
       this.left.style.display = leftSlot ? '' : 'none';
       if (leftSlot) this.setSlot(this.left, leftSlot, 'left');
+      else this.left.className = 'pf-page left';
       this.setSlot(this.front, this.slotAt(this.single ? fromK : fromK + 1), 'right');
       this.setSlot(this.flap, this.single ? singleBack : this.slotAt(toK), this.single ? 'back' : 'left');
       this.setSlot(this.under, this.slotAt(this.single ? toK : toK + 1), 'right');
@@ -508,11 +571,13 @@ export class PageFlip {
       const leftSlot = (this.hasCover && toK === 0) ? null : this.leftSlotFor(toK);
       this.left.style.display = leftSlot ? '' : 'none';
       if (leftSlot) this.setSlot(this.left, leftSlot, 'left');
+      else this.left.className = 'pf-page left';
       this.setSlot(this.front, this.slotAt(this.single ? toK : toK + 1), 'right');
       this.setSlot(this.flap, this.single ? singleBack : this.slotAt(fromK), this.single ? 'back' : 'left');
       this.setSlot(this.under, this.slotAt(this.single ? fromK : fromK + 1), 'right');
     }
 
+    this.syncBoards({ closed: false, coverTurn: isCoverTurn });
     this.under.style.display = '';
     this.wrap.style.display = '';
     this.root.classList.add('is-turning');
@@ -595,6 +660,9 @@ export class PageFlip {
 
   drawCoverFlip() {
     const { W, H } = this;
+    const pad = this.boardPad;
+    const BW = W + pad;
+    const BH = H + pad * 2;
     const t = this.turn;
     const o = clamp((W - t.cur[0]) / (2 * W), 0, 1);
     const deg = o * 180;
@@ -603,13 +671,13 @@ export class PageFlip {
       this.shift = -(this.spine / 2) * (1 - o);
       this.applyBookTransform();
     }
-    const hinge = W * 0.055;
+    const hinge = BW * 0.055;
     // After 90°, retract the hinge back to the spine so the opened endpaper aligns cleanly.
     const a = hinge * (1 - Math.max(0, (deg - 90) / 90));
-    const maxDepth = W * 0.008;
+    const maxDepth = BW * 0.008;
     const depthScale = Math.min(1, (180 - deg) / 25);
     const depth = maxDepth * depthScale;
-    const turn = (x, y = H / 2) =>
+    const turn = (x, y = BH / 2) =>
       `translateX(${x}px) translateY(${y}px) perspective(${W * 7}px) rotateY(${-deg}deg) translateY(${-y}px)`;
     const dimAmt = 0.3 * Math.sin(o * Math.PI);
 
@@ -640,20 +708,21 @@ export class PageFlip {
     this.wrap.style.visibility = '';
     this.wrap.style.opacity = '';
     this.root.classList.toggle('pv-cover-turn', !this.single && open);
-    this.flap.style.transform = `${turn(a)} translateZ(${-depth}px) scaleX(${(W - a) / W}) rotateY(180deg) translateX(${-W}px)`;
+    this.flap.style.transform = `${turn(a)} translateZ(${-depth}px) scaleX(${(BW - a) / BW}) rotateY(180deg) translateX(${-BW}px)`;
 
     if (this.strip.style.display !== '') {
       Object.assign(this.strip.style, {
         display: '',
         left: this.front.style.left,
-        width: this.front.style.width,
-        height: this.front.style.height,
+        top: this.front.style.top,
+        width: `${BW}px`,
+        height: `${BH}px`,
         visibility: '',
         transform: '',
         filter: '',
       });
     }
-    this.strip.style.clipPath = `inset(0 ${W - (open ? a : hinge)}px 0 0)`;
+    this.strip.style.clipPath = `inset(0 ${BW - (open ? a : hinge)}px 0 0)`;
     this.shade(this.under);
     // Compositor-only black overlay matches filter:brightness(1 - dimAmt) without re-rasterizing cover/SVG filters.
     if (open) {
@@ -667,14 +736,14 @@ export class PageFlip {
       Object.assign(this.edge.style, {
         display: 'block',
         left: this.front.style.left || `${this.front.offsetLeft}px`,
-        top: '0px',
+        top: pad ? `${-pad}px` : '0px',
         width: `${maxDepth}px`,
-        height: `${H}px`,
+        height: `${BH}px`,
       });
     }
     const pivot = open ? a : hinge;
     const edgeAlpha = clamp(deg / 6, 0, 1) * clamp((180 - deg) / 10, 0, 1);
-    this.edge.style.transform = `${turn(pivot, H / 2)} translateX(${W - pivot - 0.5}px) rotateY(90deg) scaleX(${depthScale})`;
+    this.edge.style.transform = `${turn(pivot, BH / 2)} translateX(${BW - pivot - 0.5}px) rotateY(90deg) scaleX(${depthScale})`;
     this.edge.style.filter = `brightness(${1 - dimAmt})`;
     this.edge.style.opacity = String(edgeAlpha);
   }
@@ -688,8 +757,8 @@ export class PageFlip {
     if (s.dataset.mode !== 'dim') {
       s.dataset.mode = 'dim';
       Object.assign(s.style, {
-        width: `${this.W}px`,
-        height: `${this.H}px`,
+        width: '100%',
+        height: '100%',
         background: '#000',
         transform: 'none',
       });
