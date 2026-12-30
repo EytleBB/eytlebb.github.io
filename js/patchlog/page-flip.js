@@ -732,18 +732,19 @@ export class PageFlip {
       this.dimPage(this.front, dimAmt);
       this.shade(this.flap);
     }
+    const edgeInset = 26;
     if (this.edge.style.display !== 'block') {
       Object.assign(this.edge.style, {
         display: 'block',
         left: this.front.style.left || `${this.front.offsetLeft}px`,
-        top: pad ? `${-pad}px` : '0px',
+        top: `${-pad + edgeInset}px`,
         width: `${maxDepth}px`,
-        height: `${BH}px`,
+        height: `${BH - edgeInset * 2}px`,
       });
     }
     const pivot = open ? a : hinge;
     const edgeAlpha = clamp(deg / 6, 0, 1) * clamp((180 - deg) / 10, 0, 1);
-    this.edge.style.transform = `${turn(pivot, BH / 2)} translateX(${BW - pivot - 0.5}px) rotateY(90deg) scaleX(${depthScale})`;
+    this.edge.style.transform = `${turn(pivot, BH / 2 - edgeInset)} translateX(${BW - pivot - 0.5}px) rotateY(90deg) scaleX(${depthScale})`;
     this.edge.style.filter = `brightness(${1 - dimAmt})`;
     this.edge.style.opacity = String(edgeAlpha);
   }

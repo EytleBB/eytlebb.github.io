@@ -14,7 +14,7 @@ import { reportVisit } from './lib/visit.js';
 import { initAmbientMotion } from './motion/ambient.js';
 import { revealAll } from './motion/reveal.js';
 import { renderHome } from './views/home.js';
-import { renderPatchlog } from './views/patchlog.js?v=patchlog-20261229f';
+import { renderPatchlog } from './views/patchlog.js?v=patchlog-20261229g';
 import { renderGallery } from './views/gallery.js';
 import { renderProjects } from './views/projects.js';
 import { renderTools } from './views/tools.js';
