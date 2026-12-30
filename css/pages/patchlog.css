@@ -545,6 +545,7 @@ html[lang="en"] .pl-title { letter-spacing:-.01em; }
 .pf-page {
   --pf-rule:var(--rule-night);
   --pf-grain:var(--grain-night);
+  isolation:isolate;
   overflow:hidden;
   background:var(--pf-paper);
   color:var(--pf-ink);
@@ -680,6 +681,7 @@ html[data-section="patchlog"][data-theme="day"] .pf-page {
 .pf-board {
   position:absolute;
   top:0;
+  isolation:isolate;
   pointer-events:none;
   overflow:hidden;
   background:
@@ -696,7 +698,6 @@ html[data-section="patchlog"][data-theme="day"] .pf-page {
   border-radius:inherit;
   box-shadow:inset 0 0 0 1px rgba(0,0,0,.38);
   pointer-events:none;
-  z-index:1;
 }
 .pf-board.left {
   border-radius:29px 0 0 29px;
