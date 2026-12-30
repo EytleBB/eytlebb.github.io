@@ -8,10 +8,10 @@ import { escapeHtml, motionAllowed } from '../core/dom.js';
 import { loadLogDates, loadLogText } from '../data/loaders.js';
 import {
   bindPages, dateParts, diaryYears, inkCount, landingPage, monthName,
-  openingLine, splitParagraphs, stamp, trunkMonths, weekdayName,
+  seededRandom, splitParagraphs, stamp, trunkMonths, weekdayName,
 } from '../patchlog/diary-data.js';
-import { GROVE, groveMarkup } from '../patchlog/grove.js';
-import { PageFlip } from '../patchlog/page-flip.js?v=patchlog-20261229g';
+import { GROVE, groveMarkup } from '../patchlog/grove.js?v=patchlog-20261230a';
+import { PageFlip } from '../patchlog/page-flip.js?v=patchlog-20261230a';
 
 const BOOKMARK_KEY = 'patchlog.page';
 const COVER = 'cover';
@@ -65,7 +65,49 @@ export function renderPatchlog(stage, data = null) {
   let hoverTarget = 0;
   let cornerHover = 0;
   let cornerState = false;
+  let flightCount = 0;
+  let prevDeskTarget = null;
+  let prevSmallDir = 0;
+  let prevSmallOut = 0;
+  let flight = {
+    lift: 0.095,
+    skew: 1,
+    bank: 7,
+    landAngle: 1.5,
+    cornerOffset: 0,
+    waveX: 0,
+    waveY: 0,
+    pivotStartX: 0.2,
+    pivotStartY: 0.85,
+    pivotEndX: 0.82,
+    pivotEndY: 0.68,
+    scaleLift: 0.04,
+  };
   let layoutDirty = true;
+
+  function rollFlight({ keepLandAngle = false, keepCornerOffset = false } = {}) {
+    flightCount += 1;
+    const entropy = typeof crypto !== 'undefined' && crypto.getRandomValues
+      ? crypto.getRandomValues(new Uint32Array(2)).join('-')
+      : Math.random().toString(36).slice(2);
+    const rnd = seededRandom(`sheet-flight:${flightCount}:${Date.now()}:${entropy}`);
+    const bankSign = rnd() < 0.5 ? 1 : -1;
+    const liftSign = rnd() < 0.78 ? 1 : -1;
+    flight = {
+      lift: liftSign * (0.045 + rnd() * 0.095),
+      skew: 0.72 + rnd() * 0.62,
+      bank: bankSign * (4 + rnd() * 9.5),
+      landAngle: keepLandAngle ? flight.landAngle : (rnd() - 0.5) * 4.4,
+      cornerOffset: keepCornerOffset ? flight.cornerOffset : (rnd() - 0.5) * 5.0,
+      waveX: (rnd() - 0.5) * 28,
+      waveY: (rnd() - 0.5) * 22,
+      pivotStartX: 0.14 + rnd() * 0.28,
+      pivotStartY: 0.62 + rnd() * 0.28,
+      pivotEndX: 0.62 + rnd() * 0.28,
+      pivotEndY: 0.42 + rnd() * 0.36,
+      scaleLift: 0.02 + rnd() * 0.055,
+    };
+  }
   let cachedReaderShift = 0;
   let cachedBaseLeft = 0;
   let cachedBookTop = 0;
@@ -175,7 +217,7 @@ export function renderPatchlog(stage, data = null) {
     clone.removeAttribute('tabindex');
     clone.removeAttribute('aria-expanded');
     clone.setAttribute('aria-hidden', 'true');
-    clone.querySelectorAll('defs, button, .pl-tip, .pv-sheet-lift').forEach(node => node.remove());
+    clone.querySelectorAll('defs, button, .pv-sheet-lift').forEach(node => node.remove());
     clone.querySelectorAll('[id]').forEach(node => node.removeAttribute('id'));
     clone.querySelectorAll('[inert]').forEach(node => node.removeAttribute('inert'));
     return clone.outerHTML;
@@ -210,8 +252,7 @@ export function renderPatchlog(stage, data = null) {
           <button type="button" class="pl-hot" data-date="${spot.date}"
             style="left:${spot.left}%;top:${spot.top}%;width:${spot.width}%;height:${spot.height}%"
             aria-label="${escapeHtml(`${stamp(spot.date)} ${weekdayName(spot.date, state.lang)} · ${inkLabel(view.counts.get(spot.date))}`)}"></button>`).join('')}
-      </div>
-      <div class="pl-tip" role="tooltip" hidden></div>`;
+      </div>`;
     // Hoist <defs> once into .pv-defs so both the live sheet and endpaper ghost share unique SVG IDs.
     const embeddedDefs = grove.querySelector('svg defs');
     if (embeddedDefs) defsHost.replaceChildren(embeddedDefs);
@@ -381,8 +422,31 @@ export function renderPatchlog(stage, data = null) {
 
     if (!deskInit || prevSmall !== small) {
       desk = sheetState(flip, flip.k).out;
+      prevDeskTarget = deskTarget;
+      prevSmallOut = out;
+      prevSmallDir = 0;
       deskInit = true;
       prevSmall = small;
+    }
+
+    if (!small) {
+      if (prevDeskTarget !== null && Math.abs(deskTarget - prevDeskTarget) > 0.05) {
+        const flyingOut = deskTarget > prevDeskTarget;
+        rollFlight({ keepLandAngle: !flyingOut });
+      }
+      prevDeskTarget = deskTarget;
+    } else {
+      const delta = out - prevSmallOut;
+      if (Math.abs(delta) > 0.001) {
+        const dir = delta > 0 ? 1 : -1;
+        if (dir !== prevSmallDir) {
+          rollFlight({ keepCornerOffset: dir < 0 });
+          prevSmallDir = dir;
+        }
+      } else if (out <= 0.002 || out >= 0.998) {
+        prevSmallDir = 0;
+      }
+      prevSmallOut = out;
     }
 
     const motion = motionAllowed();
@@ -408,7 +472,7 @@ export function renderPatchlog(stage, data = null) {
     if (nextCorner !== cornerState) {
       cornerState = nextCorner;
       sheet.classList.toggle('is-corner', cornerState);
-      if (cornerState) hideTip();
+      if (cornerState) clearHover();
       else hoverTarget = 0;
       syncSheetAria();
     }
@@ -425,7 +489,8 @@ export function renderPatchlog(stage, data = null) {
     }
 
     const c = clamp01(activeOut);
-    const arc = Math.sin(Math.PI * c);
+    const arc = Math.sin(Math.PI * Math.pow(c, flight.skew));
+    const wave = Math.sin(2 * Math.PI * c) * arc;
     let x = left + (flip.single ? flip.spine * flip.scale : 0) + pw * 0.07;
     let y = bookTop + ph * 0.07;
     let s = 1;
@@ -439,7 +504,7 @@ export function renderPatchlog(stage, data = null) {
       const headerBottom = cachedHeaderBottom;
       const textLeft = bookLeft + (flip.single ? flip.spine + 57 : 45) * flip.scale;
       const textTop = bookTop + 53 * flip.scale;
-      const cornerAngle = 18 - cornerHover * 2;
+      const cornerAngle = 18 + flight.cornerOffset - cornerHover * 2;
       const tanA = Math.tan(cornerAngle * Math.PI / 180);
 
       // Keep the sheet at full size (s = 1) and tuck it into the top-left corner so only its bottom-right corner peeks out.
@@ -463,11 +528,11 @@ export function renderPatchlog(stage, data = null) {
       const tx = vx - w;
       const ty = vy - h;
 
-      x = mix(x, tx, c);
-      y = mix(y, ty, c) - arc * 18;
-      angle = mix(-2.5, cornerAngle, c) - 4 * arc;
-      pivotX = mix(w * 0.2, w, c);
-      pivotY = mix(h * 0.85, h, c);
+      x = mix(x, tx, c) + wave * flight.waveX * 0.35;
+      y = mix(y, ty, c) - arc * (12 + Math.abs(flight.lift) * 160) + wave * flight.waveY * 0.35;
+      angle = mix(-2.5, cornerAngle, c) + flight.bank * 0.65 * arc;
+      pivotX = mix(w * flight.pivotStartX, w, c);
+      pivotY = mix(h * flight.pivotStartY, h, c);
       alpha = Math.max(o, clamp01(amt * 3));
 
       const topSpace = headerBottom + 12;
@@ -478,15 +543,15 @@ export function renderPatchlog(stage, data = null) {
       angle *= 1 - amt;
       liftOpacity = Math.max(arc * 0.7, cornerHover * 0.55);
     } else {
-      // Mirror the top-left corner glide: spring-driven sweep with an airy upward-left arc,
-      // single clockwise bank, trailing-corner pivot shift, subtle height scale, and floating shadow.
-      const lift = Math.min(46, ph * 0.095);
-      x = mix(x, left - w - gap, c);
-      y -= arc * lift;
-      s = 1 + arc * 0.04;
-      angle = mix(-2.5, 1.5, c) + 7 * arc;
-      pivotX = mix(w * 0.2, w * 0.82, c);
-      pivotY = mix(h * 0.85, h * 0.68, c);
+      // Each flight picks a fresh seeded trajectory: arc height/direction, peak skew,
+      // gentle S-wave drift, bank angle sign/strength, trailing pivot, and natural landing tilt.
+      const liftPx = Math.max(-28, Math.min(58, ph * flight.lift));
+      x = mix(x, left - w - gap, c) + wave * flight.waveX;
+      y += -arc * liftPx + wave * flight.waveY;
+      s = 1 + arc * flight.scaleLift;
+      angle = mix(-2.5, flight.landAngle, c) + flight.bank * arc;
+      pivotX = mix(w * flight.pivotStartX, w * flight.pivotEndX, c);
+      pivotY = mix(h * flight.pivotStartY, h * flight.pivotEndY, c);
       liftOpacity = arc;
     }
 
@@ -514,31 +579,14 @@ export function renderPatchlog(stage, data = null) {
     syncSheet(now);
   }
 
-  /* ---------- Tooltip ---------- */
-  function showTip(button) {
-    const tip = grove.querySelector('.pl-tip');
-    if (!tip) return;
+  /* ---------- Hover highlight (no popup tooltip) ---------- */
+  function setHover(button) {
     const date = button.dataset.date;
     grove.querySelectorAll('.is-hover').forEach(node => node.classList.remove('is-hover'));
     grove.querySelector(`.pl-patch[data-date="${date}"]`)?.classList.add('is-hover');
     grove.querySelector(`[data-halo="${date}"]`)?.classList.add('is-hover');
-    tip.innerHTML = `
-      <span class="pl-tip-date">${stamp(date)}</span>
-      <span class="pl-tip-meta">${escapeHtml(weekdayName(date, state.lang))} · ${escapeHtml(inkLabel(view.counts.get(date) || 0))}</span>
-      <span class="pl-tip-line">${escapeHtml(openingLine(view.texts.get(date), 26))}</span>`;
-    tip.hidden = false;
-    const box = grove.getBoundingClientRect();
-    const spot = button.getBoundingClientRect();
-    const tipWidth = tip.offsetWidth;
-    let left = spot.left - box.left + spot.width / 2 - tipWidth / 2;
-    left = Math.max(2, Math.min(box.width - tipWidth - 2, left));
-    const above = spot.top - box.top - tip.offsetHeight - 8;
-    tip.style.left = `${left}px`;
-    tip.style.top = `${above < 0 ? spot.bottom - box.top + 8 : above}px`;
   }
-  function hideTip() {
-    const tip = grove.querySelector('.pl-tip');
-    if (tip) tip.hidden = true;
+  function clearHover() {
     grove.querySelectorAll('.is-hover').forEach(node => node.classList.remove('is-hover'));
   }
 
@@ -546,7 +594,7 @@ export function renderPatchlog(stage, data = null) {
   room.addEventListener('click', event => {
     const hot = event.target.closest('.pl-hot');
     if (hot) {
-      hideTip();
+      clearHover();
       turnTo(hot.dataset.date);
       return;
     }
@@ -562,7 +610,7 @@ export function renderPatchlog(stage, data = null) {
       return;
     }
     if (cornerState && event.target.closest('.pv-sheet')) {
-      hideTip();
+      clearHover();
       hoverTarget = 0;
       want = 1;
       return;
@@ -586,23 +634,23 @@ export function renderPatchlog(stage, data = null) {
   sheet.addEventListener('keydown', event => {
     if (cornerState && (event.key === 'Enter' || event.key === ' ')) {
       event.preventDefault();
-      hideTip();
+      clearHover();
       hoverTarget = 0;
       want = 1;
     }
   });
   grove.addEventListener('pointerover', event => {
     const hot = event.target.closest('.pl-hot');
-    if (hot && event.pointerType !== 'touch') showTip(hot);
+    if (hot && event.pointerType !== 'touch') setHover(hot);
   });
   grove.addEventListener('pointerout', event => {
-    if (event.target.closest('.pl-hot')) hideTip();
+    if (event.target.closest('.pl-hot')) clearHover();
   });
   grove.addEventListener('focusin', event => {
     const hot = event.target.closest('.pl-hot');
-    if (hot) showTip(hot);
+    if (hot) setHover(hot);
   });
-  grove.addEventListener('focusout', hideTip);
+  grove.addEventListener('focusout', clearHover);
 
   const onKey = event => {
     if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;

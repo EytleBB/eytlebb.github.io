@@ -171,7 +171,8 @@ export function patchShape(date, form, count, maxCount) {
   const visRight = Math.min(c + w / 2, x0 + drawW);
   const visW = Math.max(2, visRight - visLeft);
 
-  const crack = `M${round(visLeft + visW * (0.15 + rnd() * 0.1))} ${round(y + (rnd() - 0.45) * ph * 0.2)}h${round(visW * (0.48 + rnd() * 0.18))}`;
+  // Advance RNG for the omitted crack geometry so existing patch speck placements stay stable.
+  rnd(); rnd(); rnd();
   const specks = [];
   if (span > 0.46) {
     const n = 1 + Math.floor(rnd() * (span > 0.78 ? 3 : 2));
@@ -188,8 +189,6 @@ export function patchShape(date, form, count, maxCount) {
     d,
     rim,
     width: round(visW),
-    crack,
-    crackWidth: round(Math.max(0.48, ph * 0.24)),
     specks,
     box: { cx: round((visLeft + visRight) / 2), cy: round(y), rx: round(visW / 2 + 4), ry: round(ph / 2 + 3.4) },
     pointerX: round(c + w / 2 + 2.4),
@@ -285,7 +284,6 @@ export function groveMarkup({ year, months, counts, maxCount, monthLabel }) {
           <g class="pl-patch" data-date="${date}">
             <path class="pl-patch-rim" d="${shape.rim}"/>
             <path class="pl-patch-body" d="${shape.d}"/>
-            <path class="pl-patch-crack" d="${shape.crack}" stroke-width="${shape.crackWidth}"/>
             ${shape.specks.map(s => `<ellipse class="pl-patch-speck" cx="${s.x}" cy="${s.y}" rx="${s.rx}" ry="${s.ry}"/>`).join('')}
           </g>`).join('')}
         </g>
