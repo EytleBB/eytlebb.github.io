@@ -677,8 +677,14 @@ export class PageFlip {
     const maxDepth = BW * 0.008;
     const depthScale = Math.min(1, (180 - deg) / 25);
     const depth = maxDepth * depthScale;
+    // Smoothly relax perspective over the final 70° of opening so the far left edge settles
+    // monotonically into the resting endpaper instead of overshooting left and rebounding right.
+    const relaxT = clamp((deg - 110) / 70, 0, 1);
+    const relax = relaxT * relaxT * (3 - 2 * relaxT);
+    const invP = (1 / (W * 7)) * (1 - relax);
+    const persp = invP > 1e-5 ? `perspective(${Math.min(W * 60, Math.round(1 / invP))}px) ` : '';
     const turn = (x, y = BH / 2) =>
-      `translateX(${x}px) translateY(${y}px) perspective(${W * 7}px) rotateY(${-deg}deg) translateY(${-y}px)`;
+      `translateX(${x}px) translateY(${y}px) ${persp}rotateY(${-deg}deg) translateY(${-y}px)`;
     const dimAmt = 0.3 * Math.sin(o * Math.PI);
 
     if (!this.edge) {

@@ -11,7 +11,7 @@ import {
   seededRandom, splitParagraphs, stamp, trunkMonths, weekdayName,
 } from '../patchlog/diary-data.js';
 import { GROVE, groveMarkup } from '../patchlog/grove.js?v=patchlog-20261230a';
-import { PageFlip } from '../patchlog/page-flip.js?v=patchlog-20261230a';
+import { PageFlip } from '../patchlog/page-flip.js?v=patchlog-20261230b';
 
 const BOOKMARK_KEY = 'patchlog.page';
 const COVER = 'cover';
@@ -60,6 +60,7 @@ export function renderPatchlog(stage, data = null) {
   let amt = 0;
   let desk = 0;
   let deskInit = false;
+  let deskAnim = null;
   let prevSmall = null;
   let lastFrame = 0;
   let hoverTarget = 0;
@@ -69,21 +70,31 @@ export function renderPatchlog(stage, data = null) {
   let prevDeskTarget = null;
   let prevSmallDir = 0;
   let prevSmallOut = 0;
+  let lastArchetype = -1;
+  // Endpaper anchor matches .pv-ghost exactly (pivot 0.20, 0.85; angle -2.5deg) so handoff never twitches.
+  const ENDPAPER_ANGLE = -2.5;
+  const ENDPAPER_PIVOT_X = 0.2;
+  const ENDPAPER_PIVOT_Y = 0.85;
   let flight = {
-    lift: 0.095,
-    skew: 1,
+    archetype: 'loft',
+    dur: 680,
+    liftPx: 54,
+    skew: 0.92,
+    swayX: 16,
+    swayY: 0,
+    overshootX: 6,
     bank: 7,
-    landAngle: 1.5,
+    swayRot: 0,
+    landAngle: 1.2,
     cornerOffset: 0,
-    waveX: 0,
-    waveY: 0,
-    pivotStartX: 0.2,
-    pivotStartY: 0.85,
-    pivotEndX: 0.82,
+    pivotEndX: 0.78,
     pivotEndY: 0.68,
     scaleLift: 0.04,
   };
   let layoutDirty = true;
+
+  // Four distinct natural paper-glide archetypes so successive flights visibly differ.
+  const FLIGHT_ARCHETYPES = ['loft', 'skim', 'swoop', 'flutter'];
 
   function rollFlight({ keepLandAngle = false, keepCornerOffset = false } = {}) {
     flightCount += 1;
@@ -91,22 +102,85 @@ export function renderPatchlog(stage, data = null) {
       ? crypto.getRandomValues(new Uint32Array(2)).join('-')
       : Math.random().toString(36).slice(2);
     const rnd = seededRandom(`sheet-flight:${flightCount}:${Date.now()}:${entropy}`);
-    const bankSign = rnd() < 0.5 ? 1 : -1;
-    const liftSign = rnd() < 0.78 ? 1 : -1;
+    let idx = Math.floor(rnd() * FLIGHT_ARCHETYPES.length);
+    if (idx === lastArchetype) idx = (idx + 1 + Math.floor(rnd() * (FLIGHT_ARCHETYPES.length - 1))) % FLIGHT_ARCHETYPES.length;
+    lastArchetype = idx;
+    const archetype = FLIGHT_ARCHETYPES[idx];
+
+    let liftPx = 56;
+    let skew = 0.95;
+    let swayX = 0;
+    let swayY = 0;
+    let overshootX = 0;
+    let bank = 0;
+    let swayRot = 0;
+    let scaleLift = 0.03;
+    let dur = 680;
+
+    if (archetype === 'loft') {
+      // Catches air and rises in a buoyant high arc before floating down softly past rest.
+      dur = 690 + rnd() * 130;
+      liftPx = 50 + rnd() * 38;
+      skew = 0.74 + rnd() * 0.24;
+      overshootX = 6 + rnd() * 10;
+      bank = (rnd() < 0.5 ? 1 : -1) * (5 + rnd() * 7);
+      swayX = (rnd() - 0.5) * 20;
+      scaleLift = 0.042 + rnd() * 0.032;
+    } else if (archetype === 'skim') {
+      // Low, effortless glide just above the linen with a lazy yaw like sliding a kraft sheet.
+      dur = 580 + rnd() * 120;
+      liftPx = 8 + rnd() * 16;
+      skew = 0.95 + rnd() * 0.35;
+      overshootX = 4 + rnd() * 7;
+      bank = (rnd() < 0.5 ? -1 : 1) * (3 + rnd() * 5.5);
+      swayX = (rnd() - 0.5) * 14;
+      scaleLift = 0.015 + rnd() * 0.018;
+    } else if (archetype === 'swoop') {
+      // Drops gracefully off the endpaper first, then swings back up onto its resting spot.
+      dur = 700 + rnd() * 130;
+      liftPx = -(28 + rnd() * 30);
+      skew = 0.78 + rnd() * 0.32;
+      overshootX = 5 + rnd() * 9;
+      bank = -(5.5 + rnd() * 7.5);
+      swayX = (rnd() - 0.5) * 22;
+      scaleLift = 0.028 + rnd() * 0.026;
+    } else {
+      // Classic falling-leaf S-sway: gentle lift paired with a rocking left-right flutter.
+      dur = 760 + rnd() * 150;
+      liftPx = 22 + rnd() * 32;
+      skew = 0.85 + rnd() * 0.28;
+      const side = rnd() < 0.5 ? 1 : -1;
+      swayX = side * (16 + rnd() * 18);
+      swayY = -side * (16 + rnd() * 18);
+      overshootX = 3 + rnd() * 6;
+      bank = side * (3 + rnd() * 4.5);
+      swayRot = side * (5 + rnd() * 6.5);
+      scaleLift = 0.032 + rnd() * 0.025;
+    }
+
     flight = {
-      lift: liftSign * (0.045 + rnd() * 0.095),
-      skew: 0.72 + rnd() * 0.62,
-      bank: bankSign * (4 + rnd() * 9.5),
-      landAngle: keepLandAngle ? flight.landAngle : (rnd() - 0.5) * 4.4,
+      archetype,
+      dur,
+      liftPx,
+      skew,
+      swayX,
+      swayY,
+      overshootX,
+      bank,
+      swayRot,
+      landAngle: keepLandAngle ? flight.landAngle : (rnd() - 0.5) * 5.2,
       cornerOffset: keepCornerOffset ? flight.cornerOffset : (rnd() - 0.5) * 5.0,
-      waveX: (rnd() - 0.5) * 28,
-      waveY: (rnd() - 0.5) * 22,
-      pivotStartX: 0.14 + rnd() * 0.28,
-      pivotStartY: 0.62 + rnd() * 0.28,
-      pivotEndX: 0.62 + rnd() * 0.28,
+      pivotEndX: 0.62 + rnd() * 0.26,
       pivotEndY: 0.42 + rnd() * 0.36,
-      scaleLift: 0.02 + rnd() * 0.055,
+      scaleLift,
     };
+  }
+
+  function easeGlide(t) {
+    // Organic paper ease: quick gentle lift-off, airy long coast, soft cushioned settle.
+    return t < 0.5
+      ? 4 * t * t * t
+      : 1 - Math.pow(-2 * t + 2, 3) / 2;
   }
   let cachedReaderShift = 0;
   let cachedBaseLeft = 0;
@@ -422,6 +496,7 @@ export function renderPatchlog(stage, data = null) {
 
     if (!deskInit || prevSmall !== small) {
       desk = sheetState(flip, flip.k).out;
+      deskAnim = null;
       prevDeskTarget = deskTarget;
       prevSmallOut = out;
       prevSmallDir = 0;
@@ -429,13 +504,19 @@ export function renderPatchlog(stage, data = null) {
       prevSmall = small;
     }
 
+    const motion = motionAllowed();
+    const isDragging = Boolean(turn && turn.mode === 'drag');
     if (!small) {
       if (prevDeskTarget !== null && Math.abs(deskTarget - prevDeskTarget) > 0.05) {
         const flyingOut = deskTarget > prevDeskTarget;
         rollFlight({ keepLandAngle: !flyingOut });
+        if (motion && !isDragging) {
+          deskAnim = { from: desk, to: deskTarget, t0: now, dur: flight.dur * Math.max(0.55, Math.abs(deskTarget - desk)) };
+        }
       }
       prevDeskTarget = deskTarget;
     } else {
+      deskAnim = null;
       const delta = out - prevSmallOut;
       if (Math.abs(delta) > 0.001) {
         const dir = delta > 0 ? 1 : -1;
@@ -449,12 +530,26 @@ export function renderPatchlog(stage, data = null) {
       prevSmallOut = out;
     }
 
-    const motion = motionAllowed();
     if (!motion) {
       desk = deskTarget;
+      deskAnim = null;
     } else if (!small) {
-      desk += (deskTarget - desk) * (1 - Math.exp(-dt / deskTau));
-      if (Math.abs(deskTarget - desk) < 0.0015) desk = deskTarget;
+      if (isDragging) {
+        deskAnim = null;
+        desk += (deskTarget - desk) * (1 - Math.exp(-dt / deskTau));
+        if (Math.abs(deskTarget - desk) < 0.0015) desk = deskTarget;
+      } else if (deskAnim) {
+        const p = clamp01((now - deskAnim.t0) / deskAnim.dur);
+        desk = mix(deskAnim.from, deskAnim.to, easeGlide(p));
+        if (p >= 1) {
+          desk = deskAnim.to;
+          deskAnim = null;
+        }
+      } else if (Math.abs(deskTarget - desk) > 0.0015) {
+        deskAnim = { from: desk, to: deskTarget, t0: now, dur: flight.dur * Math.max(0.55, Math.abs(deskTarget - desk)) };
+      } else {
+        desk = deskTarget;
+      }
     }
 
     const deskC = clamp01(desk);
@@ -528,11 +623,11 @@ export function renderPatchlog(stage, data = null) {
       const tx = vx - w;
       const ty = vy - h;
 
-      x = mix(x, tx, c) + wave * flight.waveX * 0.35;
-      y = mix(y, ty, c) - arc * (12 + Math.abs(flight.lift) * 160) + wave * flight.waveY * 0.35;
-      angle = mix(-2.5, cornerAngle, c) + flight.bank * 0.65 * arc;
-      pivotX = mix(w * flight.pivotStartX, w, c);
-      pivotY = mix(h * flight.pivotStartY, h, c);
+      x = mix(x, tx, c) + wave * flight.swayX * 0.4;
+      y = mix(y, ty, c) - arc * (12 + Math.abs(flight.liftPx) * 0.25) + wave * flight.swayY * 0.35;
+      angle = mix(ENDPAPER_ANGLE, cornerAngle, c) + flight.bank * 0.65 * arc + wave * flight.swayRot * 0.5;
+      pivotX = mix(w * ENDPAPER_PIVOT_X, w, c);
+      pivotY = mix(h * ENDPAPER_PIVOT_Y, h, c);
       alpha = Math.max(o, clamp01(amt * 3));
 
       const topSpace = headerBottom + 12;
@@ -543,16 +638,25 @@ export function renderPatchlog(stage, data = null) {
       angle *= 1 - amt;
       liftOpacity = Math.max(arc * 0.7, cornerHover * 0.55);
     } else {
-      // Each flight picks a fresh seeded trajectory: arc height/direction, peak skew,
-      // gentle S-wave drift, bank angle sign/strength, trailing pivot, and natural landing tilt.
-      const liftPx = Math.max(-28, Math.min(58, ph * flight.lift));
-      x = mix(x, left - w - gap, c) + wave * flight.waveX;
-      y += -arc * liftPx + wave * flight.waveY;
+      // Clamp vertical travel inside the viewport so bold arcs/swoops never clip behind the bars.
+      const maxUp = Math.max(12, cachedBookTop - 8);
+      const maxDown = Math.max(12, innerHeight - (y + h) - 16);
+      const liftClamped = flight.liftPx >= 0
+        ? Math.min(flight.liftPx, maxUp)
+        : -Math.min(-flight.liftPx, maxDown);
+      const driftWave = Math.sin(2 * Math.PI * c) * arc;
+      const swayYClamped = Math.max(-maxDown * 0.65, Math.min(maxUp * 0.65, flight.swayY));
+      // Subtle horizontal cushion past the landing spot (only outward) mimics paper momentum on linen.
+      const overshootEnv = c > 0 && c < 1 ? Math.sin(Math.PI * Math.pow(c, 1.9)) * Math.sin(Math.PI * c) : 0;
+      const overshoot = overshootEnv * (deskTarget >= 0.5 ? -flight.overshootX : flight.overshootX * 0.45);
+      x = mix(x, left - w - gap, c) + driftWave * flight.swayX + overshoot;
+      y += -arc * liftClamped + driftWave * swayYClamped;
       s = 1 + arc * flight.scaleLift;
-      angle = mix(-2.5, flight.landAngle, c) + flight.bank * arc;
-      pivotX = mix(w * flight.pivotStartX, w * flight.pivotEndX, c);
-      pivotY = mix(h * flight.pivotStartY, h * flight.pivotEndY, c);
-      liftOpacity = arc;
+      // Keep the endpaper anchor pivot (0.20, 0.85) exact at c = 0 to match .pv-ghost with zero handoff shift.
+      angle = mix(ENDPAPER_ANGLE, flight.landAngle, c) + flight.bank * arc + driftWave * flight.swayRot;
+      pivotX = mix(w * ENDPAPER_PIVOT_X, w * flight.pivotEndX, c);
+      pivotY = mix(h * ENDPAPER_PIVOT_Y, h * flight.pivotEndY, c);
+      liftOpacity = arc * (flight.archetype === 'skim' ? 0.45 : 1);
     }
 
     // Keep the sheet above .pf.is-turning (z:35) whenever it rests on the endpaper or is mid-flight,
